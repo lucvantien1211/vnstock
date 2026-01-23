@@ -1,0 +1,228 @@
+base_columns:
+  date_col: time
+  future_return_col:
+    T2: return_T2
+    T30: return_T30
+    T90: return_T90
+  label_col: label
+  ticker_col: ticker
+data_params:
+  features_list_output_file: config/latest_features_update.yaml
+  inference_output_dir: stock_data/inference_output
+  last_collection_date_file: data_label_registry/last_collection_dates.yaml
+  model_dir: models
+  processed_dir: stock_data/processed
+  raw_dir: stock_data/raw
+feature_engineering:
+  fin_ratio_mapping_days_range: 90
+  final_fe_params:
+    cols_to_drop_after_fe:
+    - open
+    - high
+    - low
+    - close
+  financial_ratios_params:
+    cols_to_calc_pct_change:
+    - Debt/Equity
+    - Fixed Asset-To-Equity
+    - Owners' Equity/Charter Capital
+    - Net Profit Margin (%)
+    - ROE (%)
+    - ROA (%)
+    - Financial Leverage
+    - Market Capital (Bn. VND)
+    - Outstanding Share (Mil. Shares)
+    - P/E
+    - P/B
+    - P/S
+    - P/Cash Flow
+    - EPS (VND)
+    - BVPS (VND)
+    pct_change_periods:
+    - 1
+    - 2
+    - 4
+  gold_data_params:
+    cols_to_calc_pct_change:
+    - gold_buy_price
+    - gold_sell_price
+    pct_change_periods:
+    - 1
+    - 7
+    - 30
+    - 60
+    - 90
+  trading_data_params:
+    cols_to_calc_pct_change:
+    - high
+    - low
+    - open
+    - close
+    - volume
+    - avg_price
+    ewm_cols:
+    - high
+    - low
+    - open
+    - close
+    - volume
+    - avg_price
+    ewm_windows:
+    - 10
+    - 20
+    - 50
+    - 100
+    pct_change_periods:
+    - 1
+    - 2
+    - 7
+    - 30
+    - 60
+    - 90
+    rolling_stats_windows:
+    - 5
+    - 30
+    - 60
+    - 90
+    rsi_col: close
+    rsi_windows:
+    - 7
+    - 14
+    - 30
+    - 60
+    - 90
+  vn30_data_params:
+    cols_to_calc_pct_change:
+    - high
+    - low
+    - open
+    - close
+    - volume
+    - avg_price
+    ewm_cols:
+    - high
+    - low
+    - open
+    - close
+    - volume
+    - avg_price
+    ewm_windows:
+    - 10
+    - 20
+    - 50
+    - 100
+    pct_change_periods:
+    - 1
+    - 2
+    - 7
+    - 30
+    - 60
+    - 90
+    rolling_stats_windows:
+    - 5
+    - 30
+    - 60
+    - 90
+    rsi_col: close
+    rsi_windows:
+    - 7
+    - 14
+    - 30
+    - 60
+    - 90
+feature_selection_params:
+  T2:
+    anchor_date: '2025-10-23'
+    iv_threshold: 0.02
+    train_days_for_selection: 120
+  T30:
+    anchor_date: '2025-09-29'
+    iv_threshold: 0.02
+    train_days_for_selection: 120
+  T90:
+    anchor_date: '2025-07-31'
+    iv_threshold: 0.02
+    train_days_for_selection: 120
+hyper_tuning:
+  cv_folds: 3
+  n_iter_bayes: 5
+  scoring_metric: roc_auc
+  validation_period_days:
+    T2: 2
+    T30: 6
+    T90: 15
+labeling:
+  price_col_source: avg_price
+  threshold: 0.03
+model:
+  lightgbm:
+    base_model_args:
+      class_weight: balanced
+      metric: auc
+      objective: binary
+      random_state: 42
+    search_spaces:
+      colsample_bytree:
+        args:
+        - 0.6
+        - 1.0
+        kwargs:
+          prior: uniform
+        type: Real
+      learning_rate:
+        args:
+        - 0.001
+        - 0.1
+        kwargs:
+          prior: log-uniform
+        type: Real
+      max_depth:
+        args:
+        - 3
+        - 12
+        type: Integer
+      min_child_samples:
+        args:
+        - 5
+        - 50
+        type: Integer
+      min_child_weight:
+        args:
+        - 1
+        - 5
+        type: Real
+      n_estimators:
+        args:
+        - 100
+        - 300
+        type: Integer
+      num_leaves:
+        args:
+        - 10
+        - 150
+        type: Integer
+      reg_alpha:
+        args:
+        - 0.001
+        - 10.0
+        kwargs:
+          prior: log-uniform
+        type: Real
+      reg_lambda:
+        args:
+        - 0.001
+        - 10.0
+        kwargs:
+          prior: log-uniform
+        type: Real
+      subsample:
+        args:
+        - 0.6
+        - 1.0
+        kwargs:
+          prior: uniform
+        type: Real
+strategies:
+- 2
+- 30
+- 90

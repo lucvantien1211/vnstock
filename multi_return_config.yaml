@@ -1,0 +1,33 @@
+# Configuration for multi-period return calculation
+
+# Define periods for return calculation (start_day, end_day)
+# Each tuple represents (T_start, T_end) in calendar days
+periods_start_end:
+  - [0, 1]
+  - [1, 2]
+  # - [1, 3]
+  # - [0, 2]
+  - [2, 3]
+  - [2, 4]
+  - [2, 5]
+  - [2, 9]
+  - [2, 15]
+  - [2, 30]
+  - [2, 90]
+
+# Labeling configuration
+labeling:
+  # Which return column to use for creating labels
+  label_col: "return_T1_to_T2"
+  
+  # Threshold for positive label (return >= threshold => label=1)
+  label_threshold: 0.03
+  
+  # Whether to drop the label column after creating binary labels
+  drop_label_col: false
+
+  # Data filtering
+  data_filtering:
+    # Maximum date to include in historical data (format: YYYY-MM-DD)
+    # Set to null to include all dates
+    max_date: "2025-12-31"

@@ -1,0 +1,4 @@
+data_raw_dir: stock_data/raw
+data_processed_dir: stock_data/processed
+data_label_registry_dir: data_label_registry
+models_dir: models

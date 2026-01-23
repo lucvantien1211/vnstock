@@ -1,0 +1,658 @@
+T2:
+  last_updated: '2025-10-31 02:14:00'
+  relevant_features:
+  - close_pct_1D
+  - high_pct_1D
+  - close_pct_2D
+  - avg_price_pct_1D
+  - volume_ewm_10
+  - avg_price_mean_ratio_5_30
+  - close_pct_7D
+  - high_pct_2D
+  - close_mean_ratio_5_60
+  - avg_price_pct_2D
+  - close_mean_ratio_5_30
+  - close_mean_ratio_5_90
+  - high_pct_7D
+  - avg_price_pct_7D
+  - volume_ewm_20
+  - avg_price_mean_ratio_5_90
+  - low_pct_1D
+  - avg_price_std_30
+  - avg_price_mean_ratio_5_60
+  - close_std_30
+  - volume_ewm_50
+  - low_pct_7D
+  - close_std_60
+  - open_pct_1D
+  - avg_price_mean_ratio_30_60
+  - avg_price_std_60
+  - close_mean_ratio_30_90
+  - open_pct_7D
+  - low_pct_2D
+  - close_mean_ratio_60_90
+  - close_std_90
+  - volume_mean_60
+  - avg_price_std_90
+  - close_pct_30D
+  - volume_std_90
+  - avg_price_std_5
+  - close_std_5
+  - avg_price_pct_30D
+  - high_pct_30D
+  - open_pct_2D
+  - volume_std_60
+  - volume_std_5
+  - volume_mean_5
+  - avg_price_mean_ratio_30_90
+  - volume_std_30
+  - volume_mean_30
+  - volume_mean_90
+  - ticker_ovn_price_pct_change
+  - low_pct_30D
+  - avg_price_mean_ratio_60_90
+  - open_pct_30D
+  - close_pct_60D
+  - Market Capital (Bn. VND)_pct_2Q
+  - avg_price_pct_60D
+  - high_pct_60D
+  - P/B_pct_2Q
+  - P/B_pct_1Q
+  - Market Capital (Bn. VND)_pct_1Q
+  - close_std_ratio_5_90
+  - volume_ewm_100
+  - low_pct_60D
+  - close_pct_90D
+  - open_pct_60D
+  - avg_price_pct_90D
+  - close_std_ratio_5_60
+  - high_pct_90D
+  - avg_price_std_ratio_5_90
+  - close_mean_ratio_30_60
+  - P/B_pct_4Q
+  - open_pct_90D
+  - low_pct_90D
+  - volume_mean_ratio_5_90
+  - avg_price_std_ratio_5_60
+  - volume_std_ratio_5_90
+  - P/S_pct_1Q
+  - volume_mean_ratio_5_60
+  - Market Capital (Bn. VND)_pct_4Q
+  - P/S_pct_2Q
+  - close_std_ratio_5_30
+  - volume_std_ratio_5_60
+  - volume_mean_ratio_5_30
+  - avg_price_std_ratio_5_30
+  - volume_std_ratio_5_30
+  - volume_pct_30D
+  - volume_pct_60D
+  - volume_pct_2D
+  - volume_pct_7D
+  - P/S_pct_4Q
+  - volume_pct_90D
+  - volume
+  - close_std_ratio_30_90
+  - P/E_pct_2Q
+  - avg_price_std_ratio_30_90
+  - P/E_pct_1Q
+  - P/E
+  - volume_pct_1D
+  - close_std_ratio_30_60
+  - avg_price_std_ratio_30_60
+  - ROA (%)
+  - volume_mean_ratio_30_90
+  - BVPS (VND)
+  - volume_std_ratio_30_90
+  - P/E_pct_4Q
+  - ROE (%)
+  - Owners' Equity/Charter Capital
+  - P/Cash Flow_pct_2Q
+  - EPS (VND)
+  - ROE (%)_pct_4Q
+  - ROE (%)_pct_1Q
+  - Fixed Asset-To-Equity
+  - Market Capital (Bn. VND)
+  - Net Profit Margin (%)_pct_4Q
+  - volume_mean_ratio_30_60
+  - Net Profit Margin (%)
+  - ROE (%)_pct_2Q
+  - Debt/Equity
+  - ROA (%)_pct_4Q
+  - volume_std_ratio_30_60
+  - P/Cash Flow_pct_4Q
+  - P/Cash Flow_pct_1Q
+  - ROA (%)_pct_1Q
+  - vn30_low_pct_90D
+  - Financial Leverage
+  - low_ewm_100
+  - avg_price_mean_90
+  - avg_price_ewm_100
+  - open_ewm_100
+  - close_mean_90
+  - close_ewm_100
+  - high_ewm_100
+  - ROA (%)_pct_2Q
+  - vn30_open_pct_90D
+  - low_ewm_50
+  - EPS (VND)_pct_4Q
+  - avg_price_mean_60
+  - open_ewm_50
+  - vn30_close_ewm_50
+  - vn30_avg_price_ewm_50
+  - vn30_low_ewm_50
+  - close_ewm_50
+  - vn30_avg_price_pct_90D
+  - close_mean_60
+  - vn30_open_ewm_50
+  - avg_price_ewm_50
+  - vn30_high_ewm_50
+  - vn30_volume_ewm_100
+  - vn30_avg_price_ewm_100
+  - vn30_open_ewm_100
+  - vn30_close_ewm_100
+  - vn30_high_ewm_100
+  - vn30_low_ewm_100
+  - high_ewm_50
+  - avg_price_mean_30
+  - P/Cash Flow
+  - gold_buy_price_pct_60D
+  - close_mean_30
+  - low_ewm_10
+  - vn30_volume_pct_90D
+  - low_ewm_20
+  - gold_sell_price_pct_60D
+  - vn30_low_pct_60D
+  - vn30_volume_ewm_20
+  - open_ewm_20
+  - open_ewm_10
+  - Net Profit Margin (%)_pct_1Q
+  - BVPS (VND)_pct_2Q
+  - avg_price_ewm_20
+  - vn30_open
+  - 2_calendar_rolling_avg_price
+  - vn30_volume_ewm_50
+  - avg_price_ewm_10
+  - avg_price_mean_5
+  - close_ewm_20
+  - vn30_avg_price_pct_60D
+  - P/S
+  - vn30_low_pct_2D
+  - Fixed Asset-To-Equity_pct_4Q
+  - Net Profit Margin (%)_pct_2Q
+  - vn30_close_pct_60D
+T30:
+  last_updated: '2025-10-31 02:46:14'
+  relevant_features:
+  - close_mean_ratio_5_30
+  - avg_price_mean_ratio_5_30
+  - Market Capital (Bn. VND)_pct_1Q
+  - P/B_pct_1Q
+  - avg_price_pct_7D
+  - close_pct_7D
+  - high_pct_7D
+  - avg_price_mean_ratio_5_60
+  - low_pct_7D
+  - avg_price_pct_30D
+  - open_pct_7D
+  - close_pct_30D
+  - high_pct_30D
+  - close_mean_ratio_5_60
+  - low_pct_30D
+  - open_pct_30D
+  - avg_price_mean_ratio_5_90
+  - Market Capital (Bn. VND)_pct_2Q
+  - P/S_pct_1Q
+  - volume_ewm_10
+  - volume_ewm_20
+  - P/B_pct_2Q
+  - volume_mean_90
+  - close_mean_ratio_5_90
+  - volume_std_90
+  - volume_std_60
+  - volume_mean_60
+  - volume_std_30
+  - avg_price_pct_60D
+  - volume_mean_30
+  - close_pct_60D
+  - high_pct_60D
+  - close_mean_ratio_30_60
+  - avg_price_mean_ratio_30_60
+  - open_pct_60D
+  - volume_ewm_50
+  - low_pct_60D
+  - avg_price_mean_ratio_60_90
+  - close_mean_ratio_30_90
+  - avg_price_std_60
+  - close_std_60
+  - volume_mean_5
+  - volume_std_5
+  - close_std_90
+  - avg_price_std_90
+  - avg_price_mean_ratio_30_90
+  - avg_price_std_30
+  - close_std_30
+  - P/S_pct_2Q
+  - Market Capital (Bn. VND)_pct_4Q
+  - volume_ewm_100
+  - high_pct_90D
+  - open_pct_90D
+  - close_mean_ratio_60_90
+  - P/B_pct_4Q
+  - close_pct_90D
+  - volume
+  - avg_price_pct_2D
+  - avg_price_pct_90D
+  - low_pct_90D
+  - high_pct_2D
+  - close_pct_2D
+  - low_pct_2D
+  - P/E_pct_1Q
+  - open_pct_2D
+  - avg_price_std_5
+  - gold_buy_price
+  - gold_sell_price
+  - high_pct_1D
+  - close_std_5
+  - close_pct_1D
+  - avg_price_pct_1D
+  - vn30_close_ewm_10
+  - vn30_low
+  - vn30_low_ewm_10
+  - vn30_avg_price
+  - vn30_open_ewm_10
+  - vn30_avg_price_ewm_10
+  - vn30_open
+  - vn30_close
+  - vn30_high
+  - volume_mean_ratio_5_90
+  - open_pct_1D
+  - vn30_high_ewm_10
+  - P/S_pct_4Q
+  - volume_mean_ratio_5_60
+  - vn30_ticker_ovn_price_pct_change
+  - vn30_close_pct_90D
+  - vn30_low_pct_90D
+  - vn30_avg_price_pct_90D
+  - Outstanding Share (Mil. Shares)
+  - low_pct_1D
+  - vn30_avg_price_pct_60D
+  - vn30_low_pct_60D
+  - vn30_open_pct_90D
+  - vn30_open_pct_60D
+  - gold_buy_price_pct_60D
+  - Market Capital (Bn. VND)
+  - volume_pct_30D
+  - vn30_volume_ewm_10
+  - gold_sell_price_pct_60D
+  - vn30_close_ewm_20
+  - volume_mean_ratio_5_30
+  - gold_buy_price_pct_30D
+  - volume_std_ratio_5_90
+  - vn30_low_ewm_20
+  - gold_sell_price_pct_30D
+  - vn30_avg_price_ewm_20
+  - vn30_volume_ewm_20
+  - vn30_high_ewm_20
+  - vn30_open_ewm_20
+  - vn30_open_ewm_100
+  - vn30_close_ewm_100
+  - vn30_low_ewm_100
+  - vn30_low_ewm_50
+  - vn30_open_ewm_50
+  - vn30_avg_price_ewm_100
+  - vn30_high_ewm_50
+  - vn30_high_ewm_100
+  - P/E_pct_2Q
+  - vn30_avg_price_ewm_50
+  - vn30_close_ewm_50
+  - volume_std_ratio_5_60
+  - ticker_ovn_price_pct_change
+  - gold_buy_price_pct_90D
+  - vn30_high_pct_7D
+  - gold_sell_price_pct_7D
+  - vn30_high_pct_60D
+  - vn30_close_pct_60D
+  - vn30_volume_ewm_50
+  - vn30_open_pct_7D
+  - vn30_avg_price_pct_7D
+  - vn30_close_pct_7D
+  - gold_sell_price_pct_90D
+  - vn30_high_pct_90D
+  - gold_buy_price_pct_7D
+  - volume_std_ratio_30_90
+  - volume_pct_90D
+  - vn30_low_pct_7D
+  - volume_mean_ratio_30_90
+  - P/Cash Flow_pct_1Q
+  - volume_pct_7D
+  - volume_std_ratio_5_30
+  - Outstanding Share (Mil. Shares)_pct_4Q
+  - close_std_ratio_30_90
+  - avg_price_std_ratio_30_90
+  - volume_pct_60D
+  - vn30_open_pct_30D
+  - volume_mean_ratio_30_60
+  - vn30_close_pct_30D
+  - volume_std_ratio_30_60
+  - vn30_volume_ewm_100
+  - Owners' Equity/Charter Capital_pct_1Q
+  - P/S
+  - avg_price_std_ratio_5_90
+  - gold_buy_price_pct_1D
+  - vn30_avg_price_pct_1D
+  - high_ewm_100
+  - close_ewm_100
+  - close_std_ratio_5_90
+  - close
+  - avg_price_ewm_100
+  - open_ewm_100
+  - volume_std_ratio_60_90
+  - volume_mean_ratio_60_90
+  - open
+  - avg_price_mean_90
+  - low_ewm_100
+  - close_mean_90
+  - P/Cash Flow_pct_2Q
+  - high
+  - low
+  - close_mean_60
+  - P/E
+  - avg_price_mean_60
+  - avg_price
+  - close_mean_5
+  - low_ewm_50
+  - open_ewm_50
+  - close_ewm_50
+  - avg_price_mean_5
+  - avg_price_ewm_50
+  - vn30_low_pct_30D
+  - high_ewm_10
+  - Owners' Equity/Charter Capital_pct_4Q
+  - vn30_high_pct_1D
+  - ROA (%)
+  - gold_sell_price_pct_1D
+  - high_ewm_50
+  - avg_price_ewm_10
+  - close_ewm_10
+  - open_ewm_20
+  - open_ewm_10
+  - low_ewm_20
+  - low_ewm_10
+  - high_ewm_20
+  - close_mean_30
+  - close_ewm_20
+  - avg_price_mean_30
+  - avg_price_ewm_20
+  - vn30_volume_pct_90D
+  - BVPS (VND)_pct_1Q
+  - 30_calendar_rolling_avg_price
+  - Owners' Equity/Charter Capital_pct_2Q
+  - volume_pct_2D
+  - Net Profit Margin (%)
+  - P/E_pct_4Q
+  - EPS (VND)_pct_4Q
+  - vn30_avg_price_pct_30D
+  - Net Profit Margin (%)_pct_4Q
+  - avg_price_std_ratio_5_60
+  - close_std_ratio_5_60
+  - Fixed Asset-To-Equity
+  - Outstanding Share (Mil. Shares)_pct_2Q
+  - vn30_close_pct_1D
+  - vn30_high_pct_30D
+  - Fixed Asset-To-Equity_pct_1Q
+  - Outstanding Share (Mil. Shares)_pct_1Q
+  - vn30_open_pct_1D
+  - vn30_volume
+  - ROE (%)_pct_4Q
+  - vn30_low_pct_2D
+  - EPS (VND)_pct_2Q
+  - vn30_close_pct_2D
+  - close_std_ratio_30_60
+  - vn30_volume_pct_60D
+  - vn30_low_pct_1D
+  - Net Profit Margin (%)_pct_2Q
+  - volume_pct_1D
+  - Debt/Equity
+  - vn30_volume_pct_7D
+  - Financial Leverage
+  - avg_price_std_ratio_30_60
+  - ROE (%)_pct_2Q
+  - P/B
+  - vn30_open_pct_2D
+  - vn30_high_pct_2D
+  - P/Cash Flow_pct_4Q
+  - vn30_volume_pct_2D
+  - Debt/Equity_pct_1Q
+  - Fixed Asset-To-Equity_pct_2Q
+T90:
+  last_updated: '2025-10-31 03:57:50'
+  relevant_features:
+  - Market Capital (Bn. VND)_pct_2Q
+  - Market Capital (Bn. VND)_pct_1Q
+  - P/B_pct_2Q
+  - P/B_pct_1Q
+  - close_mean_ratio_5_60
+  - avg_price_mean_ratio_5_60
+  - close_pct_30D
+  - avg_price_pct_30D
+  - high_pct_30D
+  - low_pct_30D
+  - open_pct_30D
+  - close_mean_ratio_5_30
+  - avg_price_mean_ratio_5_30
+  - close_mean_ratio_5_90
+  - avg_price_mean_ratio_5_90
+  - P/S_pct_1Q
+  - close_pct_60D
+  - avg_price_pct_60D
+  - high_pct_60D
+  - low_pct_60D
+  - Market Capital (Bn. VND)_pct_4Q
+  - open_pct_60D
+  - close_mean_ratio_30_60
+  - avg_price_mean_ratio_30_60
+  - P/S_pct_2Q
+  - P/B_pct_4Q
+  - avg_price_mean_ratio_30_90
+  - avg_price_pct_90D
+  - close_pct_90D
+  - high_pct_90D
+  - open_pct_90D
+  - low_pct_90D
+  - close_mean_ratio_30_90
+  - avg_price_pct_7D
+  - close_pct_7D
+  - high_pct_7D
+  - open_pct_7D
+  - low_pct_7D
+  - volume_ewm_10
+  - volume_std_90
+  - volume_ewm_20
+  - volume_mean_90
+  - volume_std_60
+  - volume_std_30
+  - volume_mean_60
+  - volume_mean_30
+  - P/S_pct_4Q
+  - volume_ewm_50
+  - avg_price_mean_ratio_60_90
+  - P/E_pct_1Q
+  - volume_mean_5
+  - volume_std_5
+  - close_std_90
+  - avg_price_std_90
+  - close_mean_ratio_60_90
+  - close_std_60
+  - avg_price_std_60
+  - volume_ewm_100
+  - close_std_30
+  - avg_price_std_30
+  - volume
+  - P/E_pct_2Q
+  - avg_price_pct_2D
+  - high_pct_2D
+  - close_pct_2D
+  - low_pct_2D
+  - open_pct_2D
+  - Market Capital (Bn. VND)
+  - gold_buy_price_pct_30D
+  - gold_sell_price_pct_30D
+  - avg_price_pct_1D
+  - Outstanding Share (Mil. Shares)
+  - avg_price_std_5
+  - close_std_5
+  - close_pct_1D
+  - high_pct_1D
+  - open_pct_1D
+  - low_pct_1D
+  - P/S
+  - vn30_volume_ewm_100
+  - gold_buy_price
+  - volume_mean_ratio_5_90
+  - gold_sell_price
+  - gold_sell_price_pct_7D
+  - Outstanding Share (Mil. Shares)_pct_2Q
+  - P/Cash Flow_pct_2Q
+  - Net Profit Margin (%)
+  - vn30_high_ewm_100
+  - gold_buy_price_pct_7D
+  - gold_buy_price_pct_60D
+  - gold_sell_price_pct_60D
+  - Owners' Equity/Charter Capital_pct_4Q
+  - vn30_close_ewm_100
+  - Outstanding Share (Mil. Shares)_pct_4Q
+  - EPS (VND)_pct_4Q
+  - volume_mean_ratio_5_60
+  - low_ewm_100
+  - avg_price_ewm_100
+  - open_ewm_100
+  - avg_price_mean_90
+  - vn30_open_ewm_100
+  - high_ewm_100
+  - vn30_avg_price_ewm_100
+  - close_mean_90
+  - close_ewm_100
+  - vn30_high_ewm_50
+  - Outstanding Share (Mil. Shares)_pct_1Q
+  - vn30_close_ewm_50
+  - 90_calendar_rolling_avg_price
+  - avg_price_mean_60
+  - ticker_ovn_price_pct_change
+  - vn30_open_ewm_50
+  - close_mean_60
+  - Owners' Equity/Charter Capital_pct_1Q
+  - vn30_low_ewm_100
+  - vn30_avg_price
+  - open_ewm_50
+  - vn30_close
+  - low_ewm_50
+  - avg_price_ewm_50
+  - gold_sell_price_pct_1D
+  - vn30_avg_price_ewm_50
+  - close_ewm_50
+  - vn30_high
+  - high_ewm_50
+  - vn30_open
+  - P/Cash Flow_pct_1Q
+  - avg_price_ewm_10
+  - vn30_low
+  - open_ewm_10
+  - close_ewm_10
+  - vn30_low_pct_30D
+  - close
+  - vn30_close_ewm_10
+  - low_ewm_20
+  - vn30_avg_price_pct_30D
+  - open_ewm_20
+  - gold_buy_price_pct_1D
+  - vn30_close_pct_30D
+  - low_ewm_10
+  - close_ewm_20
+  - vn30_avg_price_ewm_10
+  - ROE (%)_pct_4Q
+  - P/E_pct_4Q
+  - avg_price
+  - open
+  - close_mean_5
+  - avg_price_mean_5
+  - avg_price_ewm_20
+  - high_ewm_10
+  - high
+  - vn30_high_pct_30D
+  - avg_price_mean_30
+  - vn30_open_pct_30D
+  - close_mean_30
+  - high_ewm_20
+  - low
+  - vn30_open_ewm_10
+  - vn30_high_ewm_10
+  - vn30_low_ewm_10
+  - volume_std_ratio_30_90
+  - volume_mean_ratio_30_90
+  - vn30_close_ewm_20
+  - P/E
+  - vn30_high_ewm_20
+  - vn30_avg_price_ewm_20
+  - vn30_open_ewm_20
+  - volume_pct_60D
+  - P/B
+  - vn30_low_ewm_20
+  - Net Profit Margin (%)_pct_4Q
+  - volume_pct_30D
+  - volume_pct_90D
+  - volume_std_ratio_5_90
+  - vn30_open_pct_90D
+  - ROA (%)_pct_4Q
+  - ROE (%)_pct_2Q
+  - vn30_high_pct_90D
+  - vn30_volume_ewm_50
+  - EPS (VND)_pct_1Q
+  - BVPS (VND)_pct_1Q
+  - vn30_low_pct_90D
+  - vn30_avg_price_pct_90D
+  - vn30_close_pct_90D
+  - vn30_close_pct_60D
+  - vn30_low_ewm_50
+  - Owners' Equity/Charter Capital_pct_2Q
+  - vn30_open_pct_7D
+  - vn30_open_pct_60D
+  - volume_mean_ratio_30_60
+  - ROA (%)_pct_2Q
+  - vn30_avg_price_pct_60D
+  - vn30_low_pct_60D
+  - gold_buy_price_pct_90D
+  - P/Cash Flow_pct_4Q
+  - vn30_high_pct_60D
+  - ROE (%)_pct_1Q
+  - vn30_high_pct_7D
+  - volume_mean_ratio_5_30
+  - EPS (VND)_pct_2Q
+  - vn30_avg_price_pct_7D
+  - BVPS (VND)_pct_4Q
+  - volume_std_ratio_5_60
+  - ROA (%)_pct_1Q
+  - gold_sell_price_pct_90D
+  - vn30_close_pct_7D
+  - vn30_ticker_ovn_price_pct_change
+  - volume_std_ratio_30_60
+  - close_std_ratio_30_90
+  - avg_price_std_ratio_30_90
+  - vn30_low_pct_7D
+  - EPS (VND)
+  - Financial Leverage
+  - volume_std_ratio_60_90
+  - Fixed Asset-To-Equity
+  - vn30_volume_pct_60D
+  - Debt/Equity
+  - Net Profit Margin (%)_pct_2Q
+  - vn30_volume_ewm_20
+  - Financial Leverage_pct_4Q
+  - Fixed Asset-To-Equity_pct_1Q
+  - avg_price_std_ratio_30_60
+  - BVPS (VND)_pct_2Q
+  - volume_std_ratio_5_30
+  - Net Profit Margin (%)_pct_1Q
+  - close_std_ratio_5_90
+  - volume_mean_ratio_60_90
+  - volume_pct_7D
+  - avg_price_std_ratio_5_90
