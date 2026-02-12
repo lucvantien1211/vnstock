@@ -51,3 +51,4 @@ tabulate
 holidays
 vnstock
 shap
+selenium
