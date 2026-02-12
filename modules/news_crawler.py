@@ -1,94 +1,113 @@
+import requests
 import pandas as pd 
-from selenium import webdriver
-from selenium.webdriver.common.by import By
-from selenium.common.exceptions import NoSuchElementException
-from selenium.webdriver.support.ui import WebDriverWait
-from selenium.webdriver.support import expected_conditions as EC
+from bs4 import BeautifulSoup
 import time
-from datetime import datetime
-
+from datetime import datetime, timedelta
 from modules.utils import estimate_next_day
-
-# Khởi tạo Chrome driver
-def init_driver():
-    options = webdriver.ChromeOptions()
-    options.add_argument("--headless")
-    options.add_argument("--disable-gpu")
-    options.add_argument("--no-sandbox")
-    options.add_argument("--disable-dev-shm-usage")
-    driver = webdriver.Chrome(options=options)
-    return driver
-
 
 # Hàm thu thập dữ liệu tin tức từ CafeF cho 1 ticker trong 1 khoảng thời gian
 def crawl_cafef_news(ticker, num_pages=5, interval=2):
-    driver = init_driver()
-    wait = WebDriverWait(driver, 20)
-    base_url = f"https://cafef.vn/du-lieu/tin-doanh-nghiep/{ticker.lower()}/Event.chn"
-    cutoff_date = estimate_next_day(datetime.now(), -interval)
+    # 1. Cấu hình Headers để giả lập trình duyệt (Tránh bị chặn)
+    headers = {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36'
+    }
+    
+    # Tính ngày giới hạn
+    cutoff_date_str, _ = estimate_next_day(datetime.now(), -interval)
+    cutoff_date = datetime.strptime(cutoff_date_str, '%Y-%m-%d')
     data = []
-    crawling = True
+    stop_crawling = False
     
-    driver.get(base_url)
-    print(f"Start scrawling {num_pages} pages from: {base_url}")
-    
-    for i in range(num_pages):
-        print(f"--- Processing page {i+1} ---")
+    print(f"Starting news crawler for: {ticker} in {num_pages} pages, cutoff date: {cutoff_date.date()}")
 
+    for page in range(1, num_pages + 1):
+        if stop_crawling:
+            break
+            
+        print(f"--- Processing page {page} ---")
+        
+        # 2. URL API "thần thánh" của CafeF (Lấy dữ liệu trực tiếp, không cần load cả trang web)
+        # Type=2 thường là tin doanh nghiệp/sự kiện
+        url = f"https://s.cafef.vn/Ajax/Events_RelatedNews_New.aspx?symbol={ticker}&floorID=0&configID=0&PageIndex={page}&PageSize=20&Type=2"
+        
         try:
-            # Đợi cho khung divEvents chứa danh sách tin xuất hiện
-            wait.until(EC.presence_of_element_located((By.ID, "divEvents")))
-
-            # Lấy tất cả các thẻ li bên trong ul của divEvents
-            posts = driver.find_elements(By.XPATH, "//div[@id='divEvents']/ul/li")
-            print(f"Found {len(posts)} posts.")
+            response = requests.get(url, headers=headers, timeout=10)
+            
+            if response.status_code != 200:
+                print(f"Connection error: {response.status_code}")
+                break
+                
+            # CafeF API trả về một đoạn HTML chứa danh sách các thẻ <li>
+            soup = BeautifulSoup(response.content, 'html.parser')
+            posts = soup.find_all('li')
+            
+            if not posts:
+                print("No more articles found.")
+                break
+                
+            print(f"Found {len(posts)} articles.")
 
             for post in posts:
                 try:
-                    # Lấy thời gian từ thẻ span
-                    time_text = post.find_element(By.TAG_NAME, "span").text.strip()
-                    post_date_str = time_text.split(' ')[0]
-                    post_date = datetime.strptime(post_date_str, '%d/%m/%Y')
+                    # 3. Phân tích HTML (Logic tương tự code cũ của bạn)
+                    # Lấy ngày tháng (thường nằm trong thẻ span class='time' hoặc thẻ span đầu tiên)
+                    time_span = post.find("span", class_="time")
+                    if not time_span:
+                        time_span = post.find("span") # Fallback
                     
-                    if post_date < cutoff_date:
-                        crawling = False
-                        break
+                    if time_span:
+                        time_text = time_span.get_text(strip=True)
+                        # Xử lý chuỗi ngày: "12/02/2026 08:30" -> lấy "12/02/2026"
+                        post_date_str = time_text.split(' ')[0]
+                        post_date = datetime.strptime(post_date_str, '%d/%m/%Y')
+                        
+                        # Kiểm tra ngày giới hạn
+                        if post_date < cutoff_date:
+                            print(f"Reached cutoff date ({post_date.date()}). Stopping.")
+                            stop_crawling = True
+                            break
+                    else:
+                        continue # Không có ngày thì bỏ qua
 
-                    # Lấy tiêu đề và link từ thẻ a
-                    a_tag = post.find_element(By.TAG_NAME, "a")
-                    full_title_text = a_tag.text.strip()
-                    ticker, title_text = full_title_text.split(":")
-                    title_text = title_text.strip()
-                    link_url = a_tag.get_attribute("href")
+                    # Lấy Tiêu đề và Link
+                    a_tag = post.find("a")
+                    if a_tag:
+                        full_title_text = a_tag.get_text(strip=True)
+                        link_url = a_tag.get('href')
+                        
+                        # Xử lý đường dẫn tương đối
+                        if link_url and not link_url.startswith('http'):
+                            link_url = "https://cafef.vn" + link_url
 
-                    if title_text:
+                        # Tách Ticker ra khỏi Title (Ví dụ: "CTG: Doanh thu tăng...")
+                        # Thêm try-except vì có thể title không có dấu ":"
+                        try:
+                            if ":" in full_title_text:
+                                extracted_ticker, title_text = full_title_text.split(":", 1)
+                                title_text = title_text.strip()
+                            else:
+                                extracted_ticker = ticker
+                                title_text = full_title_text
+                        except ValueError:
+                            extracted_ticker = ticker
+                            title_text = full_title_text
+
                         data.append({
                             "date": post_date,
-                            "ticker": ticker,
+                            "ticker": extracted_ticker.strip(),
                             "title": title_text,
                             "URL": link_url
                         })
-                except NoSuchElementException:
+                        
+                except Exception as e:
+                    print(f"Error parsing an article: {e}")
                     continue
-
-            if not crawling:
-                print("Reached cutoff date. Stopping crawl.")
-                break
             
-            # Nhấn nút chuyển trang (Nút "Sau" có ID 'aNext')
-            try:
-                next_button = driver.find_element(By.ID, "aNext")
-                if "disabled" in next_button.get_attribute("class"):
-                    break
-                driver.execute_script("arguments[0].click();", next_button)
-                time.sleep(3) # Đợi AJAX tải trang tiếp theo
-            except:
-                print("Page end or no next button.")
-                break
+            # Nghỉ nhẹ 1 chút để tránh spam server (dù requests rất nhanh)
+            time.sleep(1)
             
-        except NoSuchElementException:
-            print("No posts found. Stopping.")
+        except requests.exceptions.RequestException as e:
+            print(f"Network error: {e}")
             break
-        
-    driver.quit()
+            
     return pd.DataFrame(data)
