@@ -1,3 +1,4 @@
+import random
 import requests
 import pandas as pd 
 from bs4 import BeautifulSoup
@@ -6,32 +7,36 @@ from datetime import datetime, timedelta
 from modules.utils import estimate_next_day
 
 # Hàm thu thập dữ liệu tin tức từ CafeF cho 1 ticker trong 1 khoảng thời gian
-def crawl_cafef_news(ticker, num_pages=5, interval=2):
+def crawl_cafef_news(ticker, cutoff_date_str='2022-01-01', max_pages=1000):
     # 1. Cấu hình Headers để giả lập trình duyệt (Tránh bị chặn)
+    user_agents = [
+        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/114.0.0.0 Safari/537.36',
+        'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/114.0.0.0 Safari/537.36',
+        'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:109.0) Gecko/20100101 Firefox/114.0'
+    ]
     headers = {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36'
+        'User-Agent': random.choice(user_agents) # Random agent để giảm khả năng bị chặn
     }
     
     # Tính ngày giới hạn
-    cutoff_date_str, _ = estimate_next_day(datetime.now(), -interval)
     cutoff_date = datetime.strptime(cutoff_date_str, '%Y-%m-%d')
     data = []
     stop_crawling = False
     
-    print(f"Starting news crawler for: {ticker} in {num_pages} pages, cutoff date: {cutoff_date.date()}")
+    print(f"Starting news crawler for: {ticker} in {max_pages} pages, cutoff date: {cutoff_date.date()}")
 
-    for page in range(1, num_pages + 1):
+    for page in range(1, max_pages + 1):
         if stop_crawling:
             break
             
         print(f"--- Processing page {page} ---")
         
-        # 2. URL API "thần thánh" của CafeF (Lấy dữ liệu trực tiếp, không cần load cả trang web)
+        # 2. URL API của CafeF (Lấy dữ liệu trực tiếp, không cần load cả trang web)
         # Type=2 thường là tin doanh nghiệp/sự kiện
         url = f"https://s.cafef.vn/Ajax/Events_RelatedNews_New.aspx?symbol={ticker}&floorID=0&configID=0&PageIndex={page}&PageSize=20&Type=2"
         
         try:
-            response = requests.get(url, headers=headers, timeout=10)
+            response = requests.get(url, headers=headers, timeout=15)
             
             if response.status_code != 200:
                 print(f"Connection error: {response.status_code}")
@@ -47,9 +52,10 @@ def crawl_cafef_news(ticker, num_pages=5, interval=2):
                 
             print(f"Found {len(posts)} articles.")
 
+            n_post_added = 0
             for post in posts:
                 try:
-                    # 3. Phân tích HTML (Logic tương tự code cũ của bạn)
+                    # 3. Phân tích HTML để lấy ngày tháng, tiêu đề và link
                     # Lấy ngày tháng (thường nằm trong thẻ span class='time' hoặc thẻ span đầu tiên)
                     time_span = post.find("span", class_="time")
                     if not time_span:
@@ -98,16 +104,20 @@ def crawl_cafef_news(ticker, num_pages=5, interval=2):
                             "title": title_text,
                             "URL": link_url
                         })
+                        n_post_added += 1
                         
                 except Exception as e:
                     print(f"Error parsing an article: {e}")
                     continue
             
-            # Nghỉ nhẹ 1 chút để tránh spam server (dù requests rất nhanh)
-            time.sleep(1)
+            print(f"Added {n_post_added} articles from page {page}")
+            
+            # Nghỉ nhẹ 1 chút để tránh spam server
+            time.sleep(random.uniform(0.5, 1.5))
             
         except requests.exceptions.RequestException as e:
             print(f"Network error: {e}")
+            time.sleep(5)
             break
             
     return pd.DataFrame(data)
