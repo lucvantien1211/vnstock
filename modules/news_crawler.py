@@ -1,3 +1,4 @@
+import os
 import random
 import requests
 import pandas as pd 
@@ -121,3 +122,31 @@ def crawl_cafef_news(ticker, cutoff_date_str='2022-01-01', max_pages=1000):
             break
             
     return pd.DataFrame(data)
+
+
+# Hàm thu thập dữ liệu cho hàng loạt ticker (bulk crawler)
+def run_bulk_crawler(ticker_list, cutoff_date_str="2022-01-01", save_dir="./stock_data/raw/finance_news"):
+    if not os.path.exists(save_dir):
+        os.makedirs(save_dir)
+        
+    for i, ticker in enumerate(ticker_list):
+        save_path = f"{save_dir}/{ticker}.csv"
+        
+        # Bỏ qua nếu đã crawl rồi (cho phép resume)
+        if os.path.exists(save_path):
+            print(f"[{i+1}/{len(ticker_list)}] Historical news data for {ticker} has already existed. Skipping.")
+            continue
+        
+        print(f"\n[{i+1}/{len(ticker_list)}] Start processing ticker: {ticker}")
+        df_news = crawl_cafef_news(ticker, cutoff_date_str=cutoff_date_str, max_pages=150)
+        
+        if not df_news.empty:
+            df_news.to_csv(save_path, index=False, encoding='utf-8-sig')
+            print(f"    => Save {len(df_news)} articles to {save_path}")
+        else:
+            print(f"    => No news data for {ticker} or error occurred.")
+            
+        # Nghỉ dài giữa các mã để đánh lừa hệ thống chống bot
+        sleep_time = random.uniform(2, 5)
+        print(f"    -> Sleep for {sleep_time:.2f}s before moving to next ticker...")
+        time.sleep(sleep_time)
