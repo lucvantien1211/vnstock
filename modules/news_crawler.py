@@ -1,4 +1,5 @@
 import os
+import sys
 import random
 import requests
 import pandas as pd 
@@ -6,6 +7,40 @@ from bs4 import BeautifulSoup
 import time
 from datetime import datetime, timedelta
 from modules.utils import estimate_next_day
+
+
+# Hàm get thông minh để gửi yêu cầu HTTP với khả năng xử lý lỗi và retry
+def smart_get(url, headers, max_retries=3):
+    for i in range(max_retries):
+        try:
+            response = requests.get(url, headers=headers, timeout=15)
+            
+            # Status code 429: Too Many Requests (Bị chặn do gửi quá nhiều yêu cầu)
+            if response.status_code == 429:
+                print(
+                    f"! Warning: Status code 429 - Too Many Requests.\
+                    Attempt {i+1}/{max_retries}. Retrying after a delay of 60s..."
+                )
+                time.sleep(60)  # Nghỉ 60 giây trước khi thử lại
+                continue
+            
+            # Status code 403: Forbidden (Bị chặn do nghi ngờ bot)
+            if response.status_code == 403:
+                print(
+                    f"!!! Danger: Status code 403 - Forbidden.\
+                    It seems like our IP is blocked. Stop crawling immediately."
+                )
+                sys.exit(1)  # Dừng chương trình ngay lập tức
+                
+            if response.status_code == 200:
+                return response
+            
+        except requests.exceptions.RequestException as e:
+            print(f"Network Error: {e}. Retrying attempt {i+1}...")
+            time.sleep(5)
+            
+    return None
+                
 
 # Hàm thu thập dữ liệu tin tức từ CafeF cho 1 ticker trong 1 khoảng thời gian
 def crawl_cafef_news(ticker, cutoff_date_str='2022-01-01', max_pages=1000):
@@ -37,12 +72,11 @@ def crawl_cafef_news(ticker, cutoff_date_str='2022-01-01', max_pages=1000):
         url = f"https://s.cafef.vn/Ajax/Events_RelatedNews_New.aspx?symbol={ticker}&floorID=0&configID=0&PageIndex={page}&PageSize=20&Type=2"
         
         try:
-            response = requests.get(url, headers=headers, timeout=15)
+            response = smart_get(url, headers)
+            if response is None:
+                print(f"Failed to retrieve data for page {page}. Skipping to next page.")
+                continue
             
-            if response.status_code != 200:
-                print(f"Connection error: {response.status_code}")
-                break
-                
             # CafeF API trả về một đoạn HTML chứa danh sách các thẻ <li>
             soup = BeautifulSoup(response.content, 'html.parser')
             posts = soup.find_all('li')
