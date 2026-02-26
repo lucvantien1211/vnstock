@@ -52,3 +52,5 @@ holidays
 vnstock
 shap
 selenium
+torch
+transformers
