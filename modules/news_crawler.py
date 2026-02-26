@@ -18,8 +18,10 @@ def smart_get(url, headers, max_retries=3):
             # Status code 429: Too Many Requests (Bị chặn do gửi quá nhiều yêu cầu)
             if response.status_code == 429:
                 print(
-                    f"! Warning: Status code 429 - Too Many Requests.\
-                    Attempt {i+1}/{max_retries}. Retrying after a delay of 60s..."
+                    (
+                        "! Warning: Status code 429 - Too Many Requests."
+                        f"Attempt {i+1}/{max_retries}. Retrying after a delay of 60s..."
+                    )
                 )
                 time.sleep(60)  # Nghỉ 60 giây trước khi thử lại
                 continue
@@ -27,8 +29,10 @@ def smart_get(url, headers, max_retries=3):
             # Status code 403: Forbidden (Bị chặn do nghi ngờ bot)
             if response.status_code == 403:
                 print(
-                    f"!!! Danger: Status code 403 - Forbidden.\
-                    It seems like our IP is blocked. Stop crawling immediately."
+                    (
+                        "! Danger: Status code 403 - Forbidden."
+                        "It seems like our IP is blocked. Stop crawling immediately."
+                    )
                 )
                 sys.exit(1)  # Dừng chương trình ngay lập tức
                 
@@ -125,7 +129,17 @@ def crawl_cafef_news(ticker, cutoff_date_str='2022-01-01', max_pages=1000):
                         try:
                             if ":" in full_title_text:
                                 extracted_ticker, title_text = full_title_text.split(":", 1)
-                                title_text = title_text.strip()
+                                if extracted_ticker.strip() != ticker:
+                                    print(
+                                        (
+                                            f"Warning: Extracted ticker '{extracted_ticker.strip()}'"
+                                            f"does not match expected ticker '{ticker}'. Using expected ticker."
+                                        )
+                                    )
+                                    extracted_ticker = ticker
+                                    title_text = full_title_text
+                                else:
+                                    title_text = title_text.strip()
                             else:
                                 extracted_ticker = ticker
                                 title_text = full_title_text
