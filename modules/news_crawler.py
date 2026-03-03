@@ -198,3 +198,29 @@ def run_bulk_crawler(ticker_list, cutoff_date_str="2022-01-01", save_dir="./stoc
         sleep_time = random.uniform(2, 5)
         print(f"    -> Sleep for {sleep_time:.2f}s before moving to next ticker...")
         time.sleep(sleep_time)
+        
+        
+# Hàm thu thập nội dung chi tiết của một bài báo từ URL (dùng để crawl nội dung sau khi đã có danh sách URL)
+def crawl_url_contents(url, headers):
+    response = smart_get(url, headers)
+    
+    if response is None:
+        print(f"Failed to retrieve content for url: {url}.")
+        return None
+        
+    soup = BeautifulSoup(response.content, 'html.parser')
+    content_type = "pdf" if soup.find('div', class_="w640 fr clear") is None else "normal"
+    
+    if content_type == "pdf":
+        content_div = soup.find('div', id='content')
+        if content_div is None:
+            print(f"PDF content div not found for url: {url}.")
+            return None
+        text = ".".join([p.get_text(strip=True) for p in content_div.find_all('p') if p.get_text(strip=True) and p.get('id') != 'pSignature'])
+    else:
+        norm_all_contents = soup.find_all('div', class_="w640 fr clear")[0]
+        norm_sapo = norm_all_contents.find("h2", class_="sapo").get_text(strip=True)
+        norm_contents = norm_all_contents.find('div', class_='contentdetail')
+        text = norm_sapo + " " + " ".join([p.get_text(strip=True) for p in norm_contents.find_all('p')])
+    
+    return text
