@@ -6,6 +6,8 @@ import pandas as pd
 from bs4 import BeautifulSoup
 import time
 from datetime import datetime, timedelta
+
+from tqdm import tqdm
 from modules.utils import estimate_next_day
 
 
@@ -224,3 +226,35 @@ def crawl_url_contents(url, headers):
         text = norm_sapo + " " + " ".join([p.get_text(strip=True) for p in norm_contents.find_all('p')])
     
     return text
+
+
+# Hàm thu thập nội dung chi tiết cho hàng loạt URL (dùng sau khi đã có danh sách URL)
+def run_bulk_content_crawler(df_news):
+    
+    if 'content' not in df_news.columns:
+        df_news['content'] = None
+    
+    user_agents = [
+        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/114.0.0.0 Safari/537.36',
+        'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/114.0.0.0 Safari/537.36',
+        'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:109.0) Gecko/20100101 Firefox/114.0'
+    ]
+    
+    for index, row in tqdm(df_news.iterrows(), total=len(df_news), desc="Crawling contents"):
+        print(f"Crawling index {index} - URL: {row['URL']}")
+        headers = {
+            'User-Agent': random.choice(user_agents) # Random agent để giảm khả năng bị chặn
+        }
+        if pd.isna(row['content']) or row['content'] == "":
+            url = row['URL']
+            
+            # Gọi hàm crawl của bạn
+            content = crawl_url_contents(url, headers)
+            
+            # Cập nhật trực tiếp vào DataFrame
+            df_news.loc[index, 'content'] = content
+            
+            # Delay ngẫu nhiên để "tàng hình" trước WAF
+            time.sleep(random.uniform(1.5, 3.0))
+        
+    return df_news
