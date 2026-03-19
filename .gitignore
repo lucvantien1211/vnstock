@@ -221,3 +221,6 @@ stock_data/
 
 # png
 *.png
+
+# Experiment folder
+experiment/
