@@ -21,7 +21,7 @@ def smart_get(url, headers, max_retries=3):
             if response.status_code == 429:
                 print(
                     (
-                        "! Warning: Status code 429 - Too Many Requests."
+                        "\n! Warning: Status code 429 - Too Many Requests."
                         f"Attempt {i+1}/{max_retries}. Retrying after a delay of 60s..."
                     )
                 )
@@ -32,7 +32,7 @@ def smart_get(url, headers, max_retries=3):
             if response.status_code == 403:
                 print(
                     (
-                        "! Danger: Status code 403 - Forbidden."
+                        "\n! Danger: Status code 403 - Forbidden."
                         "It seems like our IP is blocked. Stop crawling immediately."
                     )
                 )
@@ -42,7 +42,7 @@ def smart_get(url, headers, max_retries=3):
                 return response
             
         except requests.exceptions.RequestException as e:
-            print(f"Network Error: {e}. Retrying attempt {i+1}...")
+            print(f"\nNetwork Error: {e}. Retrying attempt {i+1}...")
             time.sleep(5)
             
     return None
@@ -207,7 +207,7 @@ def crawl_url_contents(url, headers):
     response = smart_get(url, headers)
     
     if response is None:
-        print(f"Failed to retrieve content for url: {url}.")
+        print(f"\nFailed to retrieve content for url: {url}.")
         return None
         
     soup = BeautifulSoup(response.content, 'html.parser')
@@ -216,7 +216,7 @@ def crawl_url_contents(url, headers):
     if content_type == "pdf":
         content_div = soup.find('div', id='content')
         if content_div is None:
-            print(f"PDF content div not found for url: {url}.")
+            print(f"\nPDF content div not found for url: {url}.")
             return None
         text = ".".join([p.get_text(strip=True) for p in content_div.find_all('p') if p.get_text(strip=True) and p.get('id') != 'pSignature'])
     else:
@@ -229,10 +229,7 @@ def crawl_url_contents(url, headers):
 
 
 # Hàm thu thập nội dung chi tiết cho hàng loạt URL (dùng sau khi đã có danh sách URL)
-def run_bulk_content_crawler(df_news):
-    
-    if 'content' not in df_news.columns:
-        df_news['content'] = None
+def run_bulk_content_crawler(df_news_dir, ticker_list, save_dir="./stock_data/raw/news_content"):
     
     user_agents = [
         'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/114.0.0.0 Safari/537.36',
@@ -240,21 +237,46 @@ def run_bulk_content_crawler(df_news):
         'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:109.0) Gecko/20100101 Firefox/114.0'
     ]
     
-    for index, row in tqdm(df_news.iterrows(), total=len(df_news), desc="Crawling contents"):
-        print(f"Crawling index {index} - URL: {row['URL']}")
-        headers = {
-            'User-Agent': random.choice(user_agents) # Random agent để giảm khả năng bị chặn
-        }
-        if pd.isna(row['content']) or row['content'] == "":
-            url = row['URL']
-            
-            # Gọi hàm crawl của bạn
-            content = crawl_url_contents(url, headers)
-            
-            # Cập nhật trực tiếp vào DataFrame
-            df_news.loc[index, 'content'] = content
-            
-            # Delay ngẫu nhiên để "tàng hình" trước WAF
-            time.sleep(random.uniform(1.5, 3.0))
+    for ticker in ticker_list:
+        print(f"\nProcessing content crawling for ticker: {ticker}")
+        news_path = f"{df_news_dir}/{ticker}.csv"
+        save_path = f"{save_dir}/{ticker}_content.csv"
         
-    return df_news
+        if not os.path.exists(news_path):
+            print(f"\nNews CSV for {ticker} not found at {news_path}. Skipping content crawling for this ticker.")
+            continue
+        
+        if os.path.exists(save_path):
+            print(f"\nContent CSV for {ticker} already exists at {save_path}. Skipping.")
+            continue
+        
+        print(f"\nStart crawling contents for ticker: {ticker}")
+        df_news = pd.read_csv(news_path)
+        total_urls = len(df_news)
+        
+        if 'content' not in df_news.columns:
+            df_news['content'] = None
+        
+        for index, row in tqdm(df_news.iterrows(), total=total_urls, desc="Crawling contents"):
+            if (index+1) % 50 == 0:
+                print(f"\nCrawling index {index+1} - URL: {row['URL']}")
+            headers = {
+                'User-Agent': random.choice(user_agents) # Random agent để giảm khả năng bị chặn
+            }
+            if pd.isna(row['content']) or row['content'] == "":
+                url = row['URL']
+                
+                # Gọi hàm crawl của bạn
+                content = crawl_url_contents(url, headers)
+                
+                # Cập nhật trực tiếp vào DataFrame
+                df_news.loc[index, 'content'] = content
+                
+                # Delay ngẫu nhiên để "tàng hình" trước WAF
+                time.sleep(random.uniform(1.5, 3.0))
+                
+        # Lưu kết quả sau khi đã crawl xong nội dung
+        df_news.to_csv(save_path, index=False, encoding='utf-8-sig')
+        print(f"Saved content data for {ticker} to {save_path}")
+        
+        time.sleep(random.uniform(10, 20))
