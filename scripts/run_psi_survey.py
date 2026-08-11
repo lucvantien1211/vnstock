@@ -86,6 +86,10 @@ def calculate_alpha_features(og_df, sentiment_df, ticker):
 
 
 def has_window_gt_30(feature_name):
+    # The number in alpha_31 is an identifier, not a rolling-window length.
+    if str(feature_name).lower().startswith("alpha_"):
+        return False
+
     # ---- Quarter (Q) ----
     # 1Q ≈ 63 days
     for q in re.findall(r'(\d+)Q', feature_name):

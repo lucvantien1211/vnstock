@@ -3,6 +3,7 @@ import sys
 import re
 from pathlib import Path
 from datetime import datetime
+import traceback
 import warnings
 warnings.filterwarnings("ignore", category=FutureWarning)
 warnings.filterwarnings("ignore", category=UserWarning)
@@ -24,20 +25,20 @@ from sklearn.metrics import (
     f1_score,
     roc_curve,
 )
-from sklearn.preprocessing import StandardScaler
+from sklearn.preprocessing import QuantileTransformer, StandardScaler
 from sklearn.compose import ColumnTransformer
 
 
 PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), os.pardir))
 sys.path.insert(0, PROJECT_ROOT)
 
-from modules.apply_alphas import apply_alphas_company
+from modules.apply_alphas_v11 import apply_alphas_company
 from modules.utils import load_yaml
 from modules.filter_relevant_features import calc_iv_return_rel_features
 
 
 SENTIMENT_DATA_DIR = Path(PROJECT_ROOT) / "stock_data" / "processed" / "sentiment_data"
-DEFAULT_OUTPUT_DIR = Path(PROJECT_ROOT) / "experiment" / "LLM_generated_alphas" / "results"
+DEFAULT_OUTPUT_DIR = Path(PROJECT_ROOT) / "experiment" / "LLM_generated_alphas" / "results_v17_test_ranking_alphas4all"
 DEFAULT_OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 SENTIMENT_FEATURES = [
     "content_sent_pos",
@@ -77,6 +78,9 @@ def calculate_alpha_features(og_df, sentiment_df, ticker):
 
 
 def has_window_gt_30(feature_name):
+    if str(feature_name).lower().startswith("alpha_"):
+        return False
+
     # ---- Quarter (Q) ----
     # 1Q ≈ 63 days
     for q in re.findall(r'(\d+)Q', feature_name):
@@ -153,20 +157,29 @@ def split_dataset(df, purpose="train_val_test"):
 
 
 def calculate_psi(expected, actual, bins=10):
+    # Convert boolean helpers such as any_pos/any_neg to 0/1 and coerce
+    # any unsupported values to NaN before calculating PSI.
+    expected = pd.to_numeric(pd.Series(expected), errors="coerce").to_numpy(float)
+    actual = pd.to_numeric(pd.Series(actual), errors="coerce").to_numpy(float)
+    expected = expected[np.isfinite(expected)]
+    actual = actual[np.isfinite(actual)]
+    if len(expected) == 0 or len(actual) == 0:
+        return np.nan
 
-    expected = np.array(expected)
-    actual = np.array(actual)
-
-    # Remove nan
-    expected = expected[~np.isnan(expected)]
-    actual = actual[~np.isnan(actual)]
-
-    # Define bins using quantiles from expected (train)
-    quantiles = np.linspace(0, 1, bins + 1)
-    bin_edges = np.quantile(expected, quantiles)
-
-    # Avoid duplicate bin edges
-    bin_edges = np.unique(bin_edges)
+    # Midpoint bins correctly separate boolean and other low-cardinality
+    # features; ordinary quantile edges would put both 0 and 1 in one bin.
+    unique_expected = np.unique(expected)
+    if len(unique_expected) == 1:
+        value = unique_expected[0]
+        epsilon = max(abs(value) * 1e-9, 1e-9)
+        bin_edges = np.array([-np.inf, value - epsilon, value + epsilon, np.inf])
+    elif len(unique_expected) <= bins:
+        midpoints = (unique_expected[:-1] + unique_expected[1:]) / 2
+        bin_edges = np.concatenate(([-np.inf], midpoints, [np.inf]))
+    else:
+        quantiles = np.linspace(0, 1, bins + 1)[1:-1]
+        internal_edges = np.unique(np.quantile(expected, quantiles))
+        bin_edges = np.concatenate(([-np.inf], internal_edges, [np.inf]))
 
     # Histogram counts
     expected_counts, _ = np.histogram(expected, bins=bin_edges)
@@ -207,6 +220,18 @@ def calculate_psi_dataframe(train_df, other_df, bins=10):
     ).sort_values("PSI", ascending=False)
 
     return psi_df
+
+
+def calculate_model_output_psi(model, X_train, X_val, bins=10):
+    """Calculate PSI between train and validation positive-class scores.
+
+    Train predictions define the expected distribution and validation
+    predictions define the actual distribution. Using probabilities instead
+    of hard class predictions preserves shifts within each predicted class.
+    """
+    train_proba = model.predict_proba(X_train)[:, 1]
+    val_proba = model.predict_proba(X_val)[:, 1]
+    return calculate_psi(train_proba, val_proba, bins=bins)
 
 
 def select_features(
@@ -253,6 +278,8 @@ def select_features(
 
 
 def psi_filter_features(train_df, other_df, features, threshold=0.25, bins=10):
+    train_df= train_df.copy()
+    other_df=other_df.copy()
     psi_df = calculate_psi_dataframe(train_df[features], other_df[features], bins=bins)
     selected_features = psi_df[psi_df["PSI"] <= threshold].index.tolist()
     kept_features = [
@@ -261,12 +288,21 @@ def psi_filter_features(train_df, other_df, features, threshold=0.25, bins=10):
         "EPS (VND)",
         "Market Capital (Bn. VND)"
     ]
-    selected_features = selected_features + [
-        f for f in kept_features if f not in selected_features
-        and f in train_df.columns
-    ]
+    filter_feature = [f for f in kept_features if f not in selected_features and f in train_df.columns and f in other_df.columns]
+    qt = QuantileTransformer(
+        output_distribution="uniform",
+        random_state=42
+    )
+    train_df.loc[:, filter_feature] = qt.fit_transform(train_df[filter_feature])
+    other_df.loc[:, filter_feature] = qt.transform(other_df[filter_feature])
+    # train_df[filter_feature] = qt.fit_transform(train_df[filter_feature])   
+    # other_df[filter_feature] = qt.transform(other_df[filter_feature])     
     
-    return selected_features
+    # selected_features = selected_features + [
+    #     f for f in kept_features if f not in selected_features
+    #     and f in train_df.columns
+    # ]
+    return train_df, other_df
 
 
 def get_search_spaces(model_params, y_train):
@@ -452,7 +488,9 @@ def run_single_scenario(
     model_params = params["model"]["lightgbm"]
 
     # feature selection
-    train_df, val_df, test_df = split_dataset(df_ticker, purpose="psi")
+    # train_df, val_df, test_df = split_dataset(df_ticker, purpose="psi")
+    # Split data
+    train_df, val_df, test_df = split_dataset(df_ticker, purpose="train_val_test")
 
     if len(train_df) == 0 or len(val_df) == 0 or len(test_df) == 0:
         raise ValueError(f"[{ticker}-{scenario_name}] Empty split encountered.")
@@ -475,24 +513,36 @@ def run_single_scenario(
         X_train, X_val, X_test = scale_feature(X_train, X_val, X_test)
 
     if psi_filter:
-        selected_features = psi_filter_features(X_train, X_val, selected_features, threshold=0.25, bins=10)
-        print(f"Selected features after PSI filtering: {len(selected_features)}")
+        X_train, X_val = psi_filter_features(
+            X_train,
+            X_val,
+            selected_features,
+            threshold=0.25,
+            bins=10,
+        )
     
     if len(selected_features) == 0:
         raise ValueError(f"[{ticker}-{scenario_name}] No selected features after IV filtering.")
-
-    # Split data
-    train_df, val_df, test_df = split_dataset(df_ticker, purpose="train_val_test")
     
     if len(train_df) == 0 or len(val_df) == 0 or len(test_df) == 0:
         raise ValueError(f"[{ticker}-{scenario_name}] Empty split encountered.")
     
-    X_train, y_train = train_df[selected_features], train_df["label"]
-    X_val, y_val = val_df[selected_features], val_df["label"]
+    X_train, y_train = X_train, train_df["label"]
+    X_val, y_val = X_val, val_df["label"]
     X_test, y_test = test_df[selected_features], test_df["label"]
 
     best_params = hyperparameter_tuning(hyper_tuning_params, model_params, X_train, y_train, X_val, y_val)
     final_model = train_final_model(model_params, best_params, X_train, y_train, X_val, y_val)
+    output_psi_train_val = calculate_model_output_psi(
+        final_model,
+        X_train,
+        X_val,
+        bins=10,
+    )
+    print(
+        f"[{ticker}-{scenario_name}] Model output PSI "
+        f"(train vs val): {output_psi_train_val:.4f}"
+    )
     metrics, y_proba_test = evaluate_model(final_model, X_test, y_test)
 
     # Save plots
@@ -510,6 +560,7 @@ def run_single_scenario(
         "n_val": len(val_df),
         "n_test": len(test_df),
         "n_features": len(selected_features),
+        "output_psi_train_val": output_psi_train_val,
         "auc": metrics["auc"],
         "accuracy": metrics["accuracy"],
         "precision": metrics["precision"],
@@ -542,6 +593,7 @@ def save_text_report(all_results: list[dict], output_dir: Path):
             lines.append(f"Scenario: {r['scenario']}")
             lines.append(f"  Samples(train/val/test): {r['n_train']}/{r['n_val']}/{r['n_test']}")
             lines.append(f"  Features: {r['n_features']}")
+            lines.append(f"  Output PSI (train vs val): {r['output_psi_train_val']:.4f}")
             lines.append(f"  AUC: {r['auc']:.4f}")
             lines.append(f"  Accuracy: {r['accuracy']:.4f}")
             lines.append(f"  Precision: {r['precision']:.4f}")
@@ -650,8 +702,8 @@ def run_experiment_for_tickers(tickers: list[str], output_dir: Path):
             )
             all_results.append(res_with_alpha)
             print(f"[INFO] Done with_alpha for {ticker}: AUC={res_with_alpha['auc']:.4f}")
-        except Exception as e:
-            print(f"[ERROR] with_alpha failed for {ticker}: {e}")
+        except Exception:
+            traceback.print_exc()
             
         # no alpha (vẫn merge sentiment để fair)
         try:
@@ -679,7 +731,7 @@ def run_experiment_for_tickers(tickers: list[str], output_dir: Path):
 
     # Save csv
     summary_df = pd.DataFrame(all_results).drop(columns=["classification_report"])
-    summary_csv = output_dir / "alpha_experiment_summary.csv"
+    summary_csv = output_dir / "alpha_experiment_summary_v17.csv"
     summary_df.to_csv(summary_csv, index=False)
 
     # Save txt
@@ -692,11 +744,14 @@ def run_experiment_for_tickers(tickers: list[str], output_dir: Path):
 
 if __name__ == "__main__":
     ticker_list = [
-        "ABB", "TCB", "EIB", "SGB", "SHB", "VCB",
+        "ABB", "TCB", "EIB", "SGB", 
+        "SHB","VCB",
         "ACB", "BID", "CTG", "HDB", "MBB", "SSB",
         "LPB", "BAB", "VPB", "NAB", "TPB", "BVB",
-        "STB", "PGB", "NCB", "VIB",
-        "KLB", "OCB", "MSB", "VBB",
+        "STB", 
+        "PGB", 
+        "NCB", "VIB",
+        "KLB","OCB", "MSB", "VBB",
     ]
 
     # Có thể đổi output dir nếu muốn

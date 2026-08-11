@@ -13,7 +13,7 @@ from modules.utils import estimate_next_day
 
 DATA_DIR = Path("./stock_data")
 NEWS_CONTENT_DIR = DATA_DIR / "raw" / "news_content"
-OUTPUT_DIR = DATA_DIR / "processed" / "sentiment_data"
+OUTPUT_DIR = DATA_DIR / "processed" / "sentiment_chunk"
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 OG_COLUMNS = [
     "time", "ticker", "open", "high", "low", "close", "volume",

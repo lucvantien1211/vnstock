@@ -155,6 +155,7 @@ labeling:
   price_col_source: avg_price
   threshold: 0.03
 model:
+  active_model: stacking
   lightgbm:
     base_model_args:
       class_weight: balanced
@@ -222,6 +223,111 @@ model:
         kwargs:
           prior: uniform
         type: Real
+  xgboost:
+    base_model_args:
+      eval_metric: auc
+      objective: binary:logistic
+      random_state: 42
+      n_jobs: -1
+      tree_method: hist
+    search_spaces:
+      colsample_bytree:
+        args:
+        - 0.6
+        - 1.0
+        kwargs:
+          prior: uniform
+        type: Real
+      learning_rate:
+        args:
+        - 0.001
+        - 0.1
+        kwargs:
+          prior: log-uniform
+        type: Real
+      max_depth:
+        args:
+        - 3
+        - 10
+        type: Integer
+      min_child_weight:
+        args:
+        - 1
+        - 10
+        type: Real
+      n_estimators:
+        args:
+        - 100
+        - 300
+        type: Integer
+      reg_alpha:
+        args:
+        - 0.001
+        - 10.0
+        kwargs:
+          prior: log-uniform
+        type: Real
+      reg_lambda:
+        args:
+        - 0.001
+        - 10.0
+        kwargs:
+          prior: log-uniform
+        type: Real
+      subsample:
+        args:
+        - 0.6
+        - 1.0
+        kwargs:
+          prior: uniform
+        type: Real
+  stacking:
+    cv: 5
+    passthrough: True
+    stack_method: predict_proba
+    base_model_search_spaces:
+      lgbm:
+        reg_alpha:
+          args:
+          - 0.001
+          - 10.0
+          kwargs:
+            prior: log-uniform
+          type: Real
+      xgb:
+        reg_alpha:
+          args:
+          - 0.001
+          - 10.0
+          kwargs:
+            prior: log-uniform
+          type: Real
+    base_models:
+      lgbm:
+        class_weight: balanced
+        learning_rate: 0.01
+        metric: auc
+        n_estimators: 200
+        objective: binary
+        random_state: 42
+      xgb:
+        colsample_bytree: 0.8
+        eval_metric: auc
+        learning_rate: 0.03
+        max_depth: 4
+        n_estimators: 200
+        n_jobs: -1
+        objective: binary:logistic
+        subsample: 0.8
+        tree_method: hist
+        random_state: 42
+    meta_model:
+      class_weight: balanced
+      learning_rate: 0.001
+      metric: auc
+      n_estimators: 150
+      objective: binary
+      random_state: 42
 strategies:
 - 2
 - 30
