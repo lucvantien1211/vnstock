@@ -32,23 +32,40 @@ from sklearn.compose import ColumnTransformer
 PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), os.pardir))
 sys.path.insert(0, PROJECT_ROOT)
 
-from modules.apply_alphas_v11 import apply_alphas_company
+from modules.apply_alphas_v16 import apply_alphas_company
 from modules.utils import load_yaml
 from modules.filter_relevant_features import calc_iv_return_rel_features
 
 
-SENTIMENT_DATA_DIR = Path(PROJECT_ROOT) / "stock_data" / "processed" / "sentiment_data"
-DEFAULT_OUTPUT_DIR = Path(PROJECT_ROOT) / "experiment" / "LLM_generated_alphas" / "results_v17_test_ranking_alphas4all"
+SENTIMENT_DATA_DIR = Path(PROJECT_ROOT) / "stock_data" / "processed" / "sentiment_polarity_v1"
+DEFAULT_OUTPUT_DIR = Path(PROJECT_ROOT) / "experiment" / "LLM_generated_alphas" / "results_v23_polarity_score"
 DEFAULT_OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 SENTIMENT_FEATURES = [
-    "content_sent_pos",
-    "content_sent_neg",
-    "title_sent_pos",
-    "title_sent_neg",
-    "content_sent_pos_disc",
-    "content_sent_neg_disc",
-    "title_sent_pos_disc",
-    "title_sent_neg_disc"
+    "polarity_score_ACB",
+    "polarity_score_BID",
+    "polarity_score_CTG",
+    "polarity_score_HDB",
+    "polarity_score_MBB",
+    "polarity_score_SSB",
+    "polarity_score_VCB",
+    "polarity_score_TCB",
+    "polarity_score_EIB",
+    "polarity_score_SHB",
+    "polarity_score_ABB",
+    "polarity_score_SGB",
+    "polarity_score_LPB",
+    "polarity_score_BAB",
+    "polarity_score_VPB",
+    "polarity_score_NAB",
+    "polarity_score_TPB",
+    "polarity_score_BVB",
+    "polarity_score_STB",
+    "polarity_score_PGB",
+    "polarity_score_VIB",
+    "polarity_score_KLB",
+    "polarity_score_OCB",
+    "polarity_score_MSB",
+    "polarity_score_VBB",
 ]
 PARAMS = load_yaml(Path(PROJECT_ROOT) / "config" / "params.yaml")
 periods_start_end = (
@@ -58,7 +75,7 @@ RETURN_COLS = [f"return_T{start}_to_T{end}" for start, end in periods_start_end]
 
 
 def load_sentiment_data(ticker):
-    sentiment_file = SENTIMENT_DATA_DIR / f"{ticker}_sentiment_features.csv"
+    sentiment_file = SENTIMENT_DATA_DIR / f"polarity_score.csv"
     if not sentiment_file.exists():
         print(f"Sentiment file for {ticker} not found.")
         return None
@@ -75,7 +92,14 @@ def calculate_alpha_features(og_df, sentiment_df, ticker):
     final_df = pd.merge(og_df, sentiment_df, on="time", how="left")
     final_df = apply_alphas_company(final_df, ticker)
     return final_df
+def calculate_alpha_features_no_sent(og_df, sentiment_df, ticker):
+    final_df = pd.merge(og_df, sentiment_df, on="time", how="left")
+    final_df = apply_alphas_company(final_df, ticker)
 
+    drop_cols = [col for col in sentiment_df.columns if col != "time"]
+    final_df.drop(columns=drop_cols, errors="ignore", inplace=True)
+
+    return final_df
 
 def has_window_gt_30(feature_name):
     if str(feature_name).lower().startswith("alpha_"):
@@ -297,11 +321,14 @@ def psi_filter_features(train_df, other_df, features, threshold=0.25, bins=10):
     other_df.loc[:, filter_feature] = qt.transform(other_df[filter_feature])
     # train_df[filter_feature] = qt.fit_transform(train_df[filter_feature])   
     # other_df[filter_feature] = qt.transform(other_df[filter_feature])     
-    
+    # psi_df = calculate_psi_dataframe(train_df[features], other_df[features], bins=bins)
+    # selected_features = psi_df[psi_df["PSI"] <= threshold].index.tolist()
     # selected_features = selected_features + [
     #     f for f in kept_features if f not in selected_features
     #     and f in train_df.columns
     # ]
+    # train_df = train_df[selected_features]
+    # other_df = other_df[selected_features]
     return train_df, other_df
 
 
@@ -478,7 +505,6 @@ def scale_feature(X_train, X_val, X_test):
 
     return X_train_scaled, X_val_scaled, X_test_scaled
 
-    
 def run_single_scenario(
     df_ticker, scenario_name, iv_filter, use_sentiment, use_alpha, psi_filter, scale_features, params, output_dir, ticker
 ):
@@ -487,8 +513,6 @@ def run_single_scenario(
     hyper_tuning_params = params["hyper_tuning"]
     model_params = params["model"]["lightgbm"]
 
-    # feature selection
-    # train_df, val_df, test_df = split_dataset(df_ticker, purpose="psi")
     # Split data
     train_df, val_df, test_df = split_dataset(df_ticker, purpose="train_val_test")
 
@@ -513,13 +537,9 @@ def run_single_scenario(
         X_train, X_val, X_test = scale_feature(X_train, X_val, X_test)
 
     if psi_filter:
-        X_train, X_val = psi_filter_features(
-            X_train,
-            X_val,
-            selected_features,
-            threshold=0.25,
-            bins=10,
-        )
+        # selected_features = psi_filter_features(X_train, X_val, selected_features, threshold=0.25, bins=10)
+        # print(f"Selected features after PSI filtering: {len(selected_features)}")
+        X_train, X_val = psi_filter_features(X_train, X_val, selected_features, threshold=0.25, bins=10)
     
     if len(selected_features) == 0:
         raise ValueError(f"[{ticker}-{scenario_name}] No selected features after IV filtering.")
@@ -529,20 +549,10 @@ def run_single_scenario(
     
     X_train, y_train = X_train, train_df["label"]
     X_val, y_val = X_val, val_df["label"]
-    X_test, y_test = test_df[selected_features], test_df["label"]
+    X_test, y_test = X_test, test_df["label"]
 
     best_params = hyperparameter_tuning(hyper_tuning_params, model_params, X_train, y_train, X_val, y_val)
     final_model = train_final_model(model_params, best_params, X_train, y_train, X_val, y_val)
-    output_psi_train_val = calculate_model_output_psi(
-        final_model,
-        X_train,
-        X_val,
-        bins=10,
-    )
-    print(
-        f"[{ticker}-{scenario_name}] Model output PSI "
-        f"(train vs val): {output_psi_train_val:.4f}"
-    )
     metrics, y_proba_test = evaluate_model(final_model, X_test, y_test)
 
     # Save plots
@@ -560,7 +570,6 @@ def run_single_scenario(
         "n_val": len(val_df),
         "n_test": len(test_df),
         "n_features": len(selected_features),
-        "output_psi_train_val": output_psi_train_val,
         "auc": metrics["auc"],
         "accuracy": metrics["accuracy"],
         "precision": metrics["precision"],
@@ -593,7 +602,7 @@ def save_text_report(all_results: list[dict], output_dir: Path):
             lines.append(f"Scenario: {r['scenario']}")
             lines.append(f"  Samples(train/val/test): {r['n_train']}/{r['n_val']}/{r['n_test']}")
             lines.append(f"  Features: {r['n_features']}")
-            lines.append(f"  Output PSI (train vs val): {r['output_psi_train_val']:.4f}")
+            #lines.append(f"  Output PSI (train vs val): {r['output_psi_train_val']:.4f}")
             lines.append(f"  AUC: {r['auc']:.4f}")
             lines.append(f"  Accuracy: {r['accuracy']:.4f}")
             lines.append(f"  Precision: {r['precision']:.4f}")
@@ -724,6 +733,26 @@ def run_experiment_for_tickers(tickers: list[str], output_dir: Path):
             print(f"[INFO] Done no_alpha for {ticker}: AUC={res_no_alpha['auc']:.4f}")
         except Exception as e:
             print(f"[ERROR] no_alpha failed for {ticker}: {e}")
+            
+        # # with alpha no sentiment 
+        # try:
+        #     df_no_sent = calculate_alpha_features_no_sent(df_ticker, sentiment_data, ticker)
+        #     res_no_sent = run_single_scenario(
+        #         df_no_sent,
+        #         scenario_name="no_sentiment_with_alpha",
+        #         iv_filter=False,
+        #         use_sentiment=False,
+        #         use_alpha=True,
+        #         psi_filter=False,
+        #         scale_features=False,
+        #         params=PARAMS,
+        #         output_dir=output_dir,
+        #         ticker=ticker,
+        #     )
+        #     all_results.append(res_no_sent)
+        #     print(f"[INFO] Done no_sent for {ticker}: AUC={res_no_sent['auc']:.4f}")
+        # except Exception as e:                        
+        #     print(f"[ERROR] no_sent failed for {ticker}: {e}")
 
     if len(all_results) == 0:
         print("[WARN] No successful run.")
@@ -731,7 +760,7 @@ def run_experiment_for_tickers(tickers: list[str], output_dir: Path):
 
     # Save csv
     summary_df = pd.DataFrame(all_results).drop(columns=["classification_report"])
-    summary_csv = output_dir / "alpha_experiment_summary_v17.csv"
+    summary_csv = output_dir / "alpha_experiment_summary_v22.csv"
     summary_df.to_csv(summary_csv, index=False)
 
     # Save txt

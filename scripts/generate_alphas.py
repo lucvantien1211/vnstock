@@ -16,10 +16,10 @@ PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), os.pardir
 sys.path.insert(0, PROJECT_ROOT)
 ENV_PATH = ROOT / "experiment/LLM_generated_alphas/.env"
 dotenv.load_dotenv(ENV_PATH)
-SENTIMENT_DATA_DIR = ROOT / "stock_data/processed/sentiment_data"
+SENTIMENT_DATA_DIR = ROOT / "stock_data/processed/sentiment_polarity_v1"
 SENTIMENT_DATA_DIR.mkdir(parents=True, exist_ok=True)
 DATA_PATH = Path(PROJECT_ROOT) / "stock_data" / "processed" / "labeled_data_multiperiod_T2.parquet"
-ALPHAS_DIR = ROOT / "experiment/LLM_generated_alphas/alphas_100_v5"
+ALPHAS_DIR = ROOT / "experiment/LLM_generated_alphas/alphas_100_v6"
 ALPHAS_DIR.mkdir(parents=True, exist_ok=True)
 TICKER_DICT = {
     "ACB": "Asia Commercial Bank",
@@ -67,7 +67,6 @@ fundamental_cols = {
     "EPS (VND)",
     "BVPS (VND)",
 }
-
 def classify_feature(col):
     if col == "label":
         return "label"
@@ -155,49 +154,15 @@ def prepare_feature_json(features):
     )
     return feature_context_json
 
-def prepare_sentiment_data(ticker, data):
-    data = data.copy()
-    excluded_cols = {"time", "ticker"}
-    data.rename(
-        columns={
-            col: f"{col}_{ticker}"
-            for col in data.columns
-            if col not in excluded_cols
-        },
-        inplace=True,
-    )
-    return data
-
-def merge_sentiment(TICKER_DICT):
-    total_sentiment = None
-    for ticker in TICKER_DICT:
-        sentiment_data_path = SENTIMENT_DATA_DIR / f"{ticker}_sentiment_features.csv"
-        data = pd.read_csv(sentiment_data_path)
-        data = data.drop(columns=['ticker', 'title_sent_pos', 'title_sent_neg', 'content_sent_pos', 'content_sent_neg'])
-        data_train = data.iloc[:round(len(data)*0.7)]
-        data_train = prepare_sentiment_data(ticker, data_train)
-
-        if total_sentiment is None:
-            total_sentiment = data_train
-        else:
-            total_sentiment = pd.merge(total_sentiment, data_train, on='time',how='left')
-
-    if total_sentiment is None:
-        return pd.DataFrame()
-
-    total_sentiment = total_sentiment.set_index('time')
-    total_sentiment = total_sentiment.fillna(0)
-    return total_sentiment
-
 def generate_alphas_company():
     # print(f"Generating alphas for {ticker}...")
     # print(f"Loading sentiment data for {ticker}...")
-    # sentiment_data_path = SENTIMENT_DATA_DIR / f"{ticker}_sentiment_features.csv"
+    sentiment_data_path = SENTIMENT_DATA_DIR / f"polarity_score.csv"
     # if not sentiment_data_path.exists():
 #     print(f"Sentiment data file for {ticker} not found at {sentiment_data_path}. Skipping.")
     #     return
-    # df = pd.read_csv(sentiment_data_path)
-    # df = df.set_index("time")
+    df = pd.read_csv(sentiment_data_path)
+    df = df.set_index("time")
     # df = df.fillna(0)
     # df = df.drop(columns=["ticker"])
     
@@ -208,8 +173,13 @@ def generate_alphas_company():
     # df_train = df.iloc[:round(len(df)*0.7)]
     
     # Convert json
-    df_train_json = merge_sentiment(TICKER_DICT).tail(20).to_json()
-    
+    # df_train_json = merge_sentiment(TICKER_DICT).tail(20).to_json()
+    polarity_score = df.columns.to_list()
+    polarity_score_json = json.dumps(
+        polarity_score,
+        ensure_ascii=False,
+        indent=2
+    )
     org_df = pd.read_parquet(DATA_PATH)
     feature_cols = org_df.columns.tolist()
     features_json = prepare_feature_json(feature_cols)
@@ -243,7 +213,7 @@ def generate_alphas_company():
     # (Explanation: This alpha acts as a volatility-scaled momentum signal that only triggers directionally when there is strong positive content (1) or negative title (-1). If sentiment is neutral/absent (0), the alpha safely outputs 0, neutralizing the signal).
     # """
     prompt = f"""
-    Objective: Generate ticker-agnostic alpha features for 25 Vietnamese bank stocks. The same formula will be applied independently to each ticker’s dataframe. At runtime, df contains exactly one ticker, is sorted ascending by time, and uses unsuffixed column names such as close_pct_1D and title_sent_pos_disc. Do not reference ticker-specific columns such as close_ACB. Each alpha is computed after market close on day (t), using only information available by that time. The prediction target is whether adjusted return_T1_to_T2 is at least 1%. Negative shifts, centered windows, backward fills, and full-sample ranks are prohibited.
+    Objective: Generate formulaic alpha signals for 25 Vietnamese bank stocks. The same formula will be applied independently to each ticker’s dataframe. At runtime, df contains exactly one target ticker, is sorted ascending by time, and includes its regular unsuffixed features such as close_pct_1D together with the cross-bank sentiment columns listed below. Each alpha is computed after market close on day (t), using only information available by that time. The prediction target is whether adjusted return_T1_to_T2 is at least 1%. Negative shifts, centered windows, backward fills, and full-sample ranks are prohibited.
     A single pandas.DataFrame {features_json} with features organized by economic and statistical meaning:
     - raw_stock: Current OHLCV and average price information.
     - stock_ewm: Exponentially weighted moving averages representing smoothed short-, medium-, and long-term stock trends.
@@ -265,17 +235,16 @@ def generate_alphas_company():
     - fundamental_momentum: Changes in company fundamentals over 1Q, 2Q, and 4Q.
     - calendar: Calendar-derived historical signals.
   
-    - Discrete Sentiment Features:
-        - title_sent_pos_disc, content_sent_pos_disc: Binary indicators (1 if highly positive, 0 otherwise).
-        - title_sent_neg_disc, content_sent_neg_disc: Binary indicators (-1 if highly negative, 0 otherwise).
+    - Sentiment features: {polarity_score_json}
+      Each polarity_score_<TICKER> column is the daily mean news polarity of that bank, calculated from both article titles and contents. Values are continuous and normally range from -1 to 1: positive values indicate positive sentiment, negative values indicate negative sentiment, values near zero indicate neutral or mixed sentiment, and NaN means that no news was mapped to that trading day. These columns provide both company-specific sentiment and the contemporaneous sentiment regime across the banking sector.
     
     Requirements:
-    1. Alpha Formulation: Propose 100 formulaic alphas combining features with these discrete sentiment indicators. Since sentiment values can be exactly 0, do not put sentiment features in the denominator to avoid division by zero. Instead, use them as directional multipliers, additive shifts, or conditional filters (e.g., using content_sent_pos_disc + content_sent_neg_disc to get a net polarity of 1, 0, or -1).
-    2. Feature Engineering: Specify methods to normalize inputs (e.g., time-series Z-scores, rank) and handle missing data or NaNs resulting from rolling windows.
+    1. Alpha Formulation: Propose 100 formulaic alphas combining the regular features with the continuous polarity features. Across the complete set of alphas, use all sentiment columns listed above, including individual-bank signals and causal cross-bank aggregates such as the sector mean, dispersion, breadth, relative sentiment, and sentiment momentum. Do not place a polarity feature in a denominator because it can be zero. Do not infer the current ticker from future data.
+    2. Feature Engineering: Specify methods to normalize inputs (e.g., expanding or rolling time-series Z-scores and causal ranks) and handle missing data or NaNs resulting from rolling windows. Treat a missing polarity value as no-news/neutral with fillna(0), unless a causal missing-news indicator is explicitly used.
     3. Assume the dataframe is named df, write the alpha formulas in python code and use the format df['alpha_1'] = ... All alphas should be written in a SINGLE ````python ... ``` block.
     4. Provide a brief explanation for each alpha OUTSIDE the code block, describing the intuition behind how it combines the features to capture potential predictive signals for stock price movements.
-    Example Alpha: df['alpha_1'] = (df['close_pct_2D'] * df['avg_price_std_5'] * (1 + df['content_sent_pos_disc'] + df['content_sent_neg_disc']))
-    (Explanation: This alpha acts as a volatility-scaled momentum signal that only triggers directionally when there is strong positive content (1) or negative title (-1). If sentiment is neutral/absent (0), the alpha safely outputs 0, neutralizing the signal).
+    Example Alpha: df['alpha_1'] = df['close_pct_2D'] * (1 + df['polarity_score_ABB'].fillna(0)) * (1 + (df['polarity_score_BID'].fillna(0) + df['polarity_score_CTG'].fillna(0)) / 2)
+    (Explanation: This alpha combines two-day price momentum with ABB-specific news polarity and a small peer-sentiment confirmation signal. Missing news is treated as neutral, so the corresponding multiplier remains 1.)
     """
     client = OpenAI(api_key=os.getenv("DS_KEY"), base_url=os.getenv("URL"))
     MODEL_NAME=os.getenv("MODEL_NAME")
@@ -324,7 +293,6 @@ def main():
     # data_json=prepare_feature_json(data.columns.to_list())
     # print(data_json)
     generate_alphas_company()
-    #print(merge_sentiment(TICKER_DICT))
 
 
 if __name__ == "__main__":

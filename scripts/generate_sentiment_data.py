@@ -13,7 +13,7 @@ from modules.utils import estimate_next_day
 
 DATA_DIR = Path("./stock_data")
 NEWS_CONTENT_DIR = DATA_DIR / "raw" / "news_content"
-OUTPUT_DIR = DATA_DIR / "processed" / "sentiment_chunk"
+OUTPUT_DIR = DATA_DIR / "processed" / "sentiment_polarity_v1"
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 OG_COLUMNS = [
     "time", "ticker", "open", "high", "low", "close", "volume",
@@ -68,22 +68,22 @@ def calculate_sentiment_score(sentences, model, tokenizer, batch_size=32, device
     return all_scores
 
 
-def discretizing_sentiment_score(df, sent_feature, pos_threshold=0.5, neg_threshold=0.5):
-    if "pos" in sent_feature:
-        return (df[sent_feature] >= pos_threshold).astype(int)
-    elif "neg" in sent_feature:
-        return np.where(df[sent_feature] >= neg_threshold, -1, 0)
-    else:
-        raise ValueError("sent_feature phải chứa 'pos' hoặc 'neg'")
+# def discretizing_sentiment_score(df, sent_feature, pos_threshold=0.5, neg_threshold=0.5):
+#     if "pos" in sent_feature:
+#         return (df[sent_feature] >= pos_threshold).astype(int)
+#     elif "neg" in sent_feature:
+#         return np.where(df[sent_feature] >= neg_threshold, -1, 0)
+#     else:
+#         raise ValueError("sent_feature phải chứa 'pos' hoặc 'neg'")
     
 
-def generate_discrete_sent_feature(df, sent_features, pos_threshold=0.5, neg_threshold=0.5):
-    df = df.copy()
-    for col in sent_features:
-        if col in df.columns:
-            new_col_name = col + "_disc"
-            df[new_col_name] = discretizing_sentiment_score(df, col, pos_threshold, neg_threshold)
-    return df
+# def generate_discrete_sent_feature(df, sent_features, pos_threshold=0.5, neg_threshold=0.5):
+#     df = df.copy()
+#     for col in sent_features:
+#         if col in df.columns:
+#             new_col_name = col + "_disc"
+#             df[new_col_name] = discretizing_sentiment_score(df, col, pos_threshold, neg_threshold)
+#     return df
 
 
 def generate_sentiment_features(news_content_df, target_date_series, model, tokenizer, device="cpu"):
@@ -113,16 +113,24 @@ def generate_sentiment_features(news_content_df, target_date_series, model, toke
     news_content_df["content_sent_pos"] = content_sentiment_scores["positive"]
     news_content_df["content_sent_neg"] = content_sentiment_scores["negative"]
     
+    news_content_df["title_polarity_score"] = (
+         news_content_df["title_sent_pos"] - news_content_df["title_sent_neg"]
+    )
+    news_content_df["content_polarity_score"] = (
+        news_content_df["content_sent_pos"] - news_content_df["content_sent_neg"]
+    )
+    
+    news_content_df['polarity_score'] = 0.7*news_content_df["title_polarity_score"] + 0.3*news_content_df["content_polarity_score"]
     print("Aggregating sentiment scores by date...")
     news_sentiment_df = news_content_df.groupby("time").agg({
-        "title_sent_pos": "mean",
-        "title_sent_neg": "mean",
-        "content_sent_pos": "mean",
-        "content_sent_neg": "mean"
+        # "title_sent_pos": "mean",
+        # "title_sent_neg": "mean",
+        # "content_sent_pos": "mean",
+        # "content_sent_neg": "mean"
+        "polarity_score": "mean"
     }).reset_index()
     
     return news_sentiment_df
-
 
 def main(ticker_list):
     print("Loading labeled data...")
@@ -158,9 +166,9 @@ def main(ticker_list):
             news_content_df, target_date_series, model, tokenizer, device=DEVICE
         )
         
-        print(f"Discretizing sentiment features for {ticker}...")
-        sent_features = [col for col in news_sentiment_df.columns if "sent" in col]
-        news_sentiment_df = generate_discrete_sent_feature(news_sentiment_df, sent_features)
+        # print(f"Discretizing sentiment features for {ticker}...")
+        # sent_features = [col for col in news_sentiment_df.columns if "sent" in col]
+        # news_sentiment_df = generate_discrete_sent_feature(news_sentiment_df, sent_features)
         
         print(f"Merging sentiment features with original data for {ticker}...")
         final_df = pd.merge(ticker_df, news_sentiment_df, on="time", how="left")
@@ -168,6 +176,6 @@ def main(ticker_list):
         final_df.to_csv(output_path, index=False)
         print(f"Saved sentiment features for {ticker} to {output_path}")
         
-        
+
 if __name__ == "__main__":
     main(TICKER_LIST)
