@@ -10,7 +10,7 @@ from torch import nn
 from torch.utils.data import DataLoader
 from tqdm.auto import tqdm
 
-from dataset import TARGET_COLUMN, build_datasets
+from dataset import build_datasets
 from model import TransformerModel
 
 
@@ -23,11 +23,10 @@ def TransformerTrain(
     batch_size=64,
     lr=5e-5,
     epochs=100,
-    target_column=TARGET_COLUMN,
+    target_column="return_T1_to_T2",
     device=None,
 ):
-    """Train on the LightGBM-aligned splits and evaluate on the test split."""
-    train_set, val_set, test_set, x_scaler, y_scaler = build_datasets(
+    train_set, val_set, test_set, x_scaler = build_datasets(
         train_data, val_data, test_data, feature_columns, s_len, target_column
     )
     if min(len(train_set), len(val_set), len(test_set)) == 0:
@@ -39,7 +38,6 @@ def TransformerTrain(
 
     device = torch.device(device or ("cuda" if torch.cuda.is_available() else "cpu"))
 
-    # Keep the original Transformer architecture and its architecture settings.
     model = TransformerModel(
         num_features=len(feature_columns),
         seq_len=s_len,
@@ -48,7 +46,10 @@ def TransformerTrain(
         num_layers=2,
         output_size=1,
     ).to(device)
-    criterion = nn.MSELoss()
+    n_pos = train_data[target_column].sum()
+    n_neg = len(train_data) - n_pos
+    pos_weight = torch.tensor([n_neg / n_pos], device=device)
+    criterion = nn.BCEWithLogitsLoss(pos_weight=pos_weight)
     optimizer = torch.optim.Adam(model.parameters(), lr=lr)
 
     def evaluate(loader, collect=False):
@@ -62,14 +63,12 @@ def TransformerTrain(
                 loss = criterion(logits, y)
                 total_loss += loss.item() * len(x)
                 if collect:
-                    predictions.append(logits.cpu().numpy().reshape(-1, 1))
+                    predictions.append(torch.sigmoid(logits).cpu().numpy().reshape(-1, 1))
                     actual.append(y.cpu().numpy().reshape(-1, 1))
         mean_loss = total_loss / len(loader.dataset)
         if not collect:
             return mean_loss
-        pred = y_scaler.inverse_transform(np.concatenate(predictions))
-        truth = y_scaler.inverse_transform(np.concatenate(actual))
-        return mean_loss, pred, truth
+        return mean_loss, np.concatenate(predictions), np.concatenate(actual)
 
     best_loss = float("inf")
     best_state = None
@@ -78,20 +77,20 @@ def TransformerTrain(
         total_loss = 0.0
         for x, y, xt, yt in tqdm(train_loader, desc=f"Epoch {epoch + 1}/{epochs}", leave=False):
             x, y, xt, yt = (tensor.to(device) for tensor in (x, y, xt, yt))
-            optimizer.zero_grad()
             logits = model(x, xt, y, yt)
             loss = criterion(logits, y)
+            optimizer.zero_grad()
             loss.backward()
             optimizer.step()
             total_loss += loss.item() * len(x)
 
         train_loss = total_loss / len(train_loader.dataset)
         val_loss = evaluate(val_loader)
-        print(f"Epoch {epoch + 1:3d} | Train MSE {train_loss:.6f} | Val MSE {val_loss:.6f}")
+        print(f"Epoch {epoch + 1:3d} | Train loss {train_loss:.6f} | Val loss {val_loss:.6f}")
         if val_loss < best_loss:
             best_loss = val_loss
             best_state = copy.deepcopy(model.state_dict())
 
     model.load_state_dict(best_state)
     _, predictions, actual = evaluate(test_loader, collect=True)
-    return model, predictions, actual, best_loss, x_scaler, y_scaler
+    return model, predictions, actual, best_loss, x_scaler, None

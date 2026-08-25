@@ -9,6 +9,7 @@ from sklearn.model_selection import train_test_split
 import torch.optim as optim
 from torch.utils.data import Dataset, DataLoader
 from math import sqrt
+from transformer import DataEmbedding,Encoder, EncoderLayer, AttentionLayer,FullAttention, Decoder, DecoderLayer
 
 class Model(nn.Module):
     """
@@ -84,8 +85,6 @@ class TransformerModel(nn.Module):
         self.num_features = num_features
         self.seq_len = seq_len
         self.d_model = d_model
-
-        # Input projection: (num_features, seq_len) -> (num_features, d_model)
         self.input_proj = nn.Linear(seq_len, d_model)
 
         # Positional encoding
@@ -108,15 +107,6 @@ class TransformerModel(nn.Module):
         self.output_proj = nn.Linear(d_model, output_size)
 
     def forward(self, x, xt, dec_y, yt):
-        """
-        Args:
-            x: (batch_size, num_features, seq_len)
-            xt: (batch_size, 3, seq_len) - time features
-            dec_y: (batch_size, 1, seq_len) - decoder input
-            yt: (batch_size, 3, seq_len) - time features for decoder
-        Returns:
-            (batch_size, 1, seq_len) - predictions
-        """
         # x: (batch_size, num_features, seq_len)
         # Project seq_len dimension to d_model
         x = self.input_proj(x)  # (batch_size, num_features, d_model)
