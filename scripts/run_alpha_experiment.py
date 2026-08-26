@@ -11,19 +11,15 @@ warnings.filterwarnings("ignore", category=UserWarning)
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
+import matplotlib
+matplotlib.use("Agg")
 import lightgbm as lgb
 
 from skopt import BayesSearchCV
 from skopt.space import Real, Categorical, Integer
 from sklearn.model_selection import PredefinedSplit
 from sklearn.metrics import (
-    classification_report,
-    roc_auc_score,
-    accuracy_score,
-    precision_score,
-    recall_score,
-    f1_score,
-    roc_curve,
+    mean_absolute_error, mean_squared_error, r2_score
 )
 from sklearn.preprocessing import QuantileTransformer, StandardScaler
 from sklearn.compose import ColumnTransformer
@@ -32,40 +28,32 @@ from sklearn.compose import ColumnTransformer
 PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), os.pardir))
 sys.path.insert(0, PROJECT_ROOT)
 
-from modules.apply_alphas_v16 import apply_alphas_company
+from modules.apply_alphas_v17 import apply_alphas_company
 from modules.utils import load_yaml
 from modules.filter_relevant_features import calc_iv_return_rel_features
 
 
-SENTIMENT_DATA_DIR = Path(PROJECT_ROOT) / "stock_data" / "processed" / "sentiment_polarity_v1"
-DEFAULT_OUTPUT_DIR = Path(PROJECT_ROOT) / "experiment" / "LLM_generated_alphas" / "results_v23_polarity_score"
+SENTIMENT_DATA_DIR = Path(PROJECT_ROOT) / "stock_data" / "processed" / "sentiment_data"
+DEFAULT_OUTPUT_DIR = Path(PROJECT_ROOT) / "experiment" / "LLM_generated_alphas" / "results_v31_polarity_score"
 DEFAULT_OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+TICKER = [
+    "ACB", "BID", "CTG", "HDB", "MBB", "SSB", "VCB", "TCB",
+    "EIB", "SHB", "ABB", "SGB", "LPB", "BAB", "VPB", "NAB",
+    "TPB", "BVB", "STB", "PGB", "VIB", "KLB", "OCB", "MSB", "VBB",
+]
+
+SENTIMENT_METRICS = [
+    # "title_sent_pos",
+    # "title_sent_neg",
+    # "content_sent_pos",
+    # "content_sent_neg",
+    "polarity_score",
+]
+
 SENTIMENT_FEATURES = [
-    "polarity_score_ACB",
-    "polarity_score_BID",
-    "polarity_score_CTG",
-    "polarity_score_HDB",
-    "polarity_score_MBB",
-    "polarity_score_SSB",
-    "polarity_score_VCB",
-    "polarity_score_TCB",
-    "polarity_score_EIB",
-    "polarity_score_SHB",
-    "polarity_score_ABB",
-    "polarity_score_SGB",
-    "polarity_score_LPB",
-    "polarity_score_BAB",
-    "polarity_score_VPB",
-    "polarity_score_NAB",
-    "polarity_score_TPB",
-    "polarity_score_BVB",
-    "polarity_score_STB",
-    "polarity_score_PGB",
-    "polarity_score_VIB",
-    "polarity_score_KLB",
-    "polarity_score_OCB",
-    "polarity_score_MSB",
-    "polarity_score_VBB",
+    f"{metric}_{bank}"
+    for bank in TICKER
+    for metric in SENTIMENT_METRICS
 ]
 PARAMS = load_yaml(Path(PROJECT_ROOT) / "config" / "params.yaml")
 periods_start_end = (
@@ -75,7 +63,7 @@ RETURN_COLS = [f"return_T{start}_to_T{end}" for start, end in periods_start_end]
 
 
 def load_sentiment_data(ticker):
-    sentiment_file = SENTIMENT_DATA_DIR / f"polarity_score.csv"
+    sentiment_file = SENTIMENT_DATA_DIR/f"polarity_score_v2.csv"
     if not sentiment_file.exists():
         print(f"Sentiment file for {ticker} not found.")
         return None
@@ -247,15 +235,14 @@ def calculate_psi_dataframe(train_df, other_df, bins=10):
 
 
 def calculate_model_output_psi(model, X_train, X_val, bins=10):
-    """Calculate PSI between train and validation positive-class scores.
+    """Calculate PSI between train and validation regression predictions.
 
     Train predictions define the expected distribution and validation
-    predictions define the actual distribution. Using probabilities instead
-    of hard class predictions preserves shifts within each predicted class.
+    predictions define the actual distribution.
     """
-    train_proba = model.predict_proba(X_train)[:, 1]
-    val_proba = model.predict_proba(X_val)[:, 1]
-    return calculate_psi(train_proba, val_proba, bins=bins)
+    train_predictions = model.predict(X_train)
+    val_predictions = model.predict(X_val)
+    return calculate_psi(train_predictions, val_predictions, bins=bins)
 
 
 def select_features(
@@ -332,7 +319,7 @@ def psi_filter_features(train_df, other_df, features, threshold=0.25, bins=10):
     return train_df, other_df
 
 
-def get_search_spaces(model_params, y_train):
+def get_search_spaces(model_params):
     search_spaces = {}
     for param, details in model_params['search_spaces'].items():
         space_type = details['type']
@@ -345,29 +332,33 @@ def get_search_spaces(model_params, y_train):
         elif space_type == 'Categorical':
             search_spaces[param] = Categorical(*args, **kwargs)
 
-    negative_count_final = np.sum(y_train == 0)
-    positive_count_final = np.sum(y_train == 1)
-    scale_pos_weight_final = negative_count_final / positive_count_final
-    search_spaces['scale_pos_weight'] = (scale_pos_weight_final,)
     return search_spaces
+
+
+def get_regressor_params(model_params):
+    params = model_params["base_model_args"].copy()
+    params.pop("class_weight", None)
+    params.update(objective="regression", metric="mse")
+    return params
 
 
 def hyperparameter_tuning(hyper_tuning_params, model_params, X_train, y_train, X_val, y_val):
     fit_params = {
-        "eval_metric": hyper_tuning_params.get("eval_metric", "auc"),
+        "eval_metric": "mse",
         "callbacks": [
             #lgb.early_stopping(hyper_tuning_params.get("early_stopping_rounds", 20)),
             #lgb.log_evaluation(period=0),
         ]
     }
-    lgbm_estimator = lgb.LGBMClassifier(**model_params['base_model_args'])
+    regressor_params = get_regressor_params(model_params)
+    lgbm_estimator = lgb.LGBMRegressor(**regressor_params)
     
     X_train_val = pd.concat([X_train, X_val])
     y_train_val = pd.concat([y_train, y_val])
     test_fold = [-1] * len(X_train) + [0] * len(X_val)
     cv = PredefinedSplit(test_fold=test_fold)
 
-    search_spaces = get_search_spaces(model_params, y_train)
+    search_spaces = get_search_spaces(model_params)
     bayes_search = BayesSearchCV(
         estimator=lgbm_estimator,
         search_spaces=search_spaces,
@@ -375,8 +366,8 @@ def hyperparameter_tuning(hyper_tuning_params, model_params, X_train, y_train, X
         cv=cv,
         n_jobs=-1,
         verbose=0,
-        scoring=hyper_tuning_params['scoring_metric'],
-        random_state=model_params['base_model_args'].get('random_state', 42)
+        scoring="neg_root_mean_squared_error",
+        random_state=regressor_params.get('random_state', 42)
     )
 
     bayes_search.fit(X_train_val, y_train_val, **fit_params)
@@ -386,16 +377,15 @@ def hyperparameter_tuning(hyper_tuning_params, model_params, X_train, y_train, X
 
 
 def train_final_model(model_params, best_params, X_train, y_train, X_val, y_val):
-    model = lgb.LGBMClassifier(
-        **model_params["base_model_args"],
-        **best_params,
-    )
+    final_params = get_regressor_params(model_params)
+    final_params.update(best_params)
+    model = lgb.LGBMRegressor(**final_params)
     model.fit(
         X_train,
         y_train,
         eval_set=[(X_train, y_train), (X_val, y_val)],
         eval_names=["train", "val"],
-        eval_metric="auc",
+        eval_metric="rmse",
         callbacks=[lgb.early_stopping(50), lgb.log_evaluation(0)],
     )
     return model
@@ -403,36 +393,26 @@ def train_final_model(model_params, best_params, X_train, y_train, X_val, y_val)
 
 def evaluate_model(model, X_test, y_test):
     y_pred = model.predict(X_test)
-    y_proba = model.predict_proba(X_test)[:, 1]
-
+    mse = mean_squared_error(y_test, y_pred)
     metrics = {
-        "auc": roc_auc_score(y_test, y_proba),
-        "accuracy": accuracy_score(y_test, y_pred),
-        "precision": precision_score(y_test, y_pred, zero_division=0),
-        "recall": recall_score(y_test, y_pred, zero_division=0),
-        "f1": f1_score(y_test, y_pred, zero_division=0),
-        "classification_report": classification_report(y_test, y_pred, zero_division=0),
+        "mae": mean_absolute_error(y_test, y_pred),
+        "mse": mse,
+        "rmse": np.sqrt(mse),
+        "r2": r2_score(y_test, y_pred),
     }
-    return metrics, y_proba
+    return metrics, y_pred
 
 
-def save_roc_plot(model, X_train, y_train, X_test, y_test, out_path: Path, title: str):
-    train_proba = model.predict_proba(X_train)[:, 1]
-    test_proba = model.predict_proba(X_test)[:, 1]
-
-    fpr_train, tpr_train, _ = roc_curve(y_train, train_proba)
-    fpr_test, tpr_test, _ = roc_curve(y_test, test_proba)
-    auc_train = roc_auc_score(y_train, train_proba)
-    auc_test = roc_auc_score(y_test, test_proba)
-
+def save_regression_plot(model, X_test, y_test, out_path: Path, title: str):
+    predictions = model.predict(X_test)
+    plot_min = min(float(np.min(y_test)), float(np.min(predictions)))
+    plot_max = max(float(np.max(y_test)), float(np.max(predictions)))
     plt.figure(figsize=(8, 6))
-    plt.plot(fpr_train, tpr_train, label=f"Train AUC = {auc_train:.4f}")
-    plt.plot(fpr_test, tpr_test, label=f"Test AUC = {auc_test:.4f}")
-    plt.plot([0, 1], [0, 1], linestyle="--", color="red")
-    plt.xlabel("FPR")
-    plt.ylabel("TPR")
+    plt.scatter(y_test, predictions, alpha=0.5)
+    plt.plot([plot_min, plot_max], [plot_min, plot_max], linestyle="--", color="red")
+    plt.xlabel("Actual return")
+    plt.ylabel("Predicted return")
     plt.title(title)
-    plt.legend(loc="lower right")
     plt.tight_layout()
     plt.savefig(out_path, dpi=150)
     plt.close()
@@ -528,9 +508,9 @@ def run_single_scenario(
         use_sentiment=use_sentiment,
         use_alpha=use_alpha,
     )
-    X_train, y_train = train_df[selected_features], train_df["label"]
-    X_val, y_val = val_df[selected_features], val_df["label"]
-    X_test, y_test = test_df[selected_features], test_df["label"]
+    X_train, y_train = train_df[selected_features], train_df["return_T1_to_T2"]
+    X_val, y_val = val_df[selected_features], val_df["return_T1_to_T2"]
+    X_test, y_test = test_df[selected_features], test_df["return_T1_to_T2"]
 
     if scale_features:
         print(f"Scaling features for {ticker} - {scenario_name}...")
@@ -547,20 +527,20 @@ def run_single_scenario(
     if len(train_df) == 0 or len(val_df) == 0 or len(test_df) == 0:
         raise ValueError(f"[{ticker}-{scenario_name}] Empty split encountered.")
     
-    X_train, y_train = X_train, train_df["label"]
-    X_val, y_val = X_val, val_df["label"]
-    X_test, y_test = X_test, test_df["label"]
+    X_train, y_train = X_train, train_df["return_T1_to_T2"]
+    X_val, y_val = X_val, val_df["return_T1_to_T2"]
+    X_test, y_test = X_test, test_df["return_T1_to_T2"]
 
     best_params = hyperparameter_tuning(hyper_tuning_params, model_params, X_train, y_train, X_val, y_val)
     final_model = train_final_model(model_params, best_params, X_train, y_train, X_val, y_val)
-    metrics, y_proba_test = evaluate_model(final_model, X_test, y_test)
+    metrics, _ = evaluate_model(final_model, X_test, y_test)
 
     # Save plots
     ticker_output_dir = output_dir / ticker
     ticker_output_dir.mkdir(parents=True, exist_ok=True)
-    roc_path = ticker_output_dir / f"{ticker}_{scenario_name}_roc.png"
+    regression_plot_path = ticker_output_dir / f"{ticker}_{scenario_name}_actual_vs_predicted.png"
     fi_path = ticker_output_dir / f"{ticker}_{scenario_name}_feature_importance.png"
-    save_roc_plot(final_model, X_train, y_train, X_test, y_test, roc_path, f"{ticker} - {scenario_name} ROC")
+    save_regression_plot(final_model, X_test, y_test, regression_plot_path, f"{ticker} - {scenario_name} Actual vs Predicted")
     save_feature_importance_plot(final_model, fi_path, f"{ticker} - {scenario_name} Feature Importance")
 
     result = {
@@ -570,14 +550,12 @@ def run_single_scenario(
         "n_val": len(val_df),
         "n_test": len(test_df),
         "n_features": len(selected_features),
-        "auc": metrics["auc"],
-        "accuracy": metrics["accuracy"],
-        "precision": metrics["precision"],
-        "recall": metrics["recall"],
-        "f1": metrics["f1"],
+        "mae": metrics["mae"],
+        "mse": metrics["mse"],
+        "rmse": metrics["rmse"],
+        "r2": metrics["r2"],
         "best_params": best_params,
-        "classification_report": metrics["classification_report"],
-        "roc_plot": str(roc_path),
+        "regression_plot": str(regression_plot_path),
         "feature_importance_plot": str(fi_path),
     }
     return result
@@ -603,12 +581,11 @@ def save_text_report(all_results: list[dict], output_dir: Path):
             lines.append(f"  Samples(train/val/test): {r['n_train']}/{r['n_val']}/{r['n_test']}")
             lines.append(f"  Features: {r['n_features']}")
             #lines.append(f"  Output PSI (train vs val): {r['output_psi_train_val']:.4f}")
-            lines.append(f"  AUC: {r['auc']:.4f}")
-            lines.append(f"  Accuracy: {r['accuracy']:.4f}")
-            lines.append(f"  Precision: {r['precision']:.4f}")
-            lines.append(f"  Recall: {r['recall']:.4f}")
-            lines.append(f"  F1: {r['f1']:.4f}")
-            lines.append(f"  ROC plot: {r['roc_plot']}")
+            lines.append(f"  MAE: {r['mae']:.6f}")
+            lines.append(f"  MSE: {r['mse']:.6f}")
+            lines.append(f"  RMSE: {r['rmse']:.6f}")
+            lines.append(f"  R2: {r['r2']:.4f}")
+            lines.append(f"  Regression plot: {r['regression_plot']}")
             lines.append(f"  FI plot: {r['feature_importance_plot']}")
             lines.append(f"  Best params: {r['best_params']}")
             lines.append("")
@@ -619,29 +596,17 @@ def save_text_report(all_results: list[dict], output_dir: Path):
         
         if baseline and with_alpha:
             lines.append("Comparison (sentiment_with_alpha vs baseline):")
-            lines.append(f"  Delta AUC: {with_alpha['auc'] - baseline['auc']:+.4f}")
-            lines.append(f"  Delta Accuracy: {with_alpha['accuracy'] - baseline['accuracy']:+.4f}")
-            lines.append(f"  Delta Precision: {with_alpha['precision'] - baseline['precision']:+.4f}")
-            lines.append(f"  Delta Recall: {with_alpha['recall'] - baseline['recall']:+.4f}")
-            lines.append(f"  Delta F1: {with_alpha['f1'] - baseline['f1']:+.4f}")
+            append_regression_deltas(lines, with_alpha, baseline)
             #lines.append("-" * 80)
             
         if no_alpha and baseline:
             lines.append("Comparison (sentiment_no_alpha vs baseline):")
-            lines.append(f"  Delta AUC: {no_alpha['auc'] - baseline['auc']:+.4f}")
-            lines.append(f"  Delta Accuracy: {no_alpha['accuracy'] - baseline['accuracy']:+.4f}")
-            lines.append(f"  Delta Precision: {no_alpha['precision'] - baseline['precision']:+.4f}")
-            lines.append(f"  Delta Recall: {no_alpha['recall'] - baseline['recall']:+.4f}")
-            lines.append(f"  Delta F1: {no_alpha['f1'] - baseline['f1']:+.4f}")
+            append_regression_deltas(lines, no_alpha, baseline)
             #lines.append("-" * 80)
         
         if no_alpha and with_alpha:
             lines.append("Comparison (sentiment_with_alpha - sentiment_no_alpha):")
-            lines.append(f"  Delta AUC: {with_alpha['auc'] - no_alpha['auc']:+.4f}")
-            lines.append(f"  Delta Accuracy: {with_alpha['accuracy'] - no_alpha['accuracy']:+.4f}")
-            lines.append(f"  Delta Precision: {with_alpha['precision'] - no_alpha['precision']:+.4f}")
-            lines.append(f"  Delta Recall: {with_alpha['recall'] - no_alpha['recall']:+.4f}")
-            lines.append(f"  Delta F1: {with_alpha['f1'] - no_alpha['f1']:+.4f}")
+            append_regression_deltas(lines, with_alpha, no_alpha)
             #lines.append("-" * 80)
             
         lines.append("-" * 80)
@@ -650,6 +615,12 @@ def save_text_report(all_results: list[dict], output_dir: Path):
         f.write("\n".join(lines))
 
     return report_path
+
+
+def append_regression_deltas(lines, candidate, reference):
+    for metric in ("mae", "mse", "rmse", "r2"):
+        delta = candidate[metric] - reference[metric]
+        lines.append(f"  Delta {metric.upper()}: {delta:+.6f}")
 
 
 def run_experiment_for_tickers(tickers: list[str], output_dir: Path):
@@ -689,7 +660,7 @@ def run_experiment_for_tickers(tickers: list[str], output_dir: Path):
                 ticker=ticker,
             )
             all_results.append(res_baseline)
-            print(f"[INFO] Done baseline for {ticker}: AUC={res_baseline['auc']:.4f}")
+            print(f"[INFO] Done baseline for {ticker}: RMSE={res_baseline['rmse']:.6f}")
         except Exception as e:
             print(f"[ERROR] baseline failed for {ticker}: {e}")
 
@@ -710,7 +681,7 @@ def run_experiment_for_tickers(tickers: list[str], output_dir: Path):
                 ticker=ticker,
             )
             all_results.append(res_with_alpha)
-            print(f"[INFO] Done with_alpha for {ticker}: AUC={res_with_alpha['auc']:.4f}")
+            print(f"[INFO] Done with_alpha for {ticker}: RMSE={res_with_alpha['rmse']:.6f}")
         except Exception:
             traceback.print_exc()
             
@@ -730,7 +701,7 @@ def run_experiment_for_tickers(tickers: list[str], output_dir: Path):
                 ticker=ticker,
             )
             all_results.append(res_no_alpha)
-            print(f"[INFO] Done no_alpha for {ticker}: AUC={res_no_alpha['auc']:.4f}")
+            print(f"[INFO] Done no_alpha for {ticker}: RMSE={res_no_alpha['rmse']:.6f}")
         except Exception as e:
             print(f"[ERROR] no_alpha failed for {ticker}: {e}")
             
@@ -750,7 +721,7 @@ def run_experiment_for_tickers(tickers: list[str], output_dir: Path):
         #         ticker=ticker,
         #     )
         #     all_results.append(res_no_sent)
-        #     print(f"[INFO] Done no_sent for {ticker}: AUC={res_no_sent['auc']:.4f}")
+        #     print(f"[INFO] Done no_sent for {ticker}: RMSE={res_no_sent['rmse']:.6f}")
         # except Exception as e:                        
         #     print(f"[ERROR] no_sent failed for {ticker}: {e}")
 
@@ -759,8 +730,8 @@ def run_experiment_for_tickers(tickers: list[str], output_dir: Path):
         return
 
     # Save csv
-    summary_df = pd.DataFrame(all_results).drop(columns=["classification_report"])
-    summary_csv = output_dir / "alpha_experiment_summary_v22.csv"
+    summary_df = pd.DataFrame(all_results)
+    summary_csv = output_dir / "alpha_experiment_summary_v31.csv"
     summary_df.to_csv(summary_csv, index=False)
 
     # Save txt
@@ -783,7 +754,6 @@ if __name__ == "__main__":
         "KLB","OCB", "MSB", "VBB",
     ]
 
-    # Có thể đổi output dir nếu muốn
     run_experiment_for_tickers(
         tickers=ticker_list,
         output_dir=DEFAULT_OUTPUT_DIR,
