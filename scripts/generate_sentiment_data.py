@@ -99,28 +99,29 @@ def generate_sentiment_features(news_content_df, target_date_series, model, toke
     news_content_df.rename(columns={"date": "time"}, inplace=True)
     news_content_df = news_content_df[["time", "title", "content"]]
     
-    print("Calculating sentiment scores for titles...")
-    title_sentiment_scores = calculate_sentiment_score(
-        news_content_df["title"].astype(str).tolist(), model, tokenizer, batch_size=32, device=device
-    )
-    news_content_df["title_sent_pos"] = title_sentiment_scores["positive"]
-    news_content_df["title_sent_neg"] = title_sentiment_scores["negative"]
+    # print("Calculating sentiment scores for titles...")
+    # title_sentiment_scores = calculate_sentiment_score(
+    #     news_content_df["title"].astype(str).tolist(), model, tokenizer, batch_size=32, device=device
+    # )
+    # news_content_df["title_sent_pos"] = title_sentiment_scores["positive"]
+    # news_content_df["title_sent_neg"] = title_sentiment_scores["negative"]
     
-    print("Calculating sentiment scores for content...")
-    content_sentiment_scores = calculate_sentiment_score(
-        news_content_df["content"].astype(str).tolist(), model, tokenizer, batch_size=32, device=device
-    )
-    news_content_df["content_sent_pos"] = content_sentiment_scores["positive"]
-    news_content_df["content_sent_neg"] = content_sentiment_scores["negative"]
+    # print("Calculating sentiment scores for content...")
+    # content_sentiment_scores = calculate_sentiment_score(
+    #     news_content_df["content"].astype(str).tolist(), model, tokenizer, batch_size=32, device=device
+    # )
+    # news_content_df["content_sent_pos"] = content_sentiment_scores["positive"]
+    # news_content_df["content_sent_neg"] = content_sentiment_scores["negative"]
     
-    news_content_df["title_polarity_score"] = (
-         news_content_df["title_sent_pos"] - news_content_df["title_sent_neg"]
-    )
-    news_content_df["content_polarity_score"] = (
-        news_content_df["content_sent_pos"] - news_content_df["content_sent_neg"]
-    )
-    
-    news_content_df['polarity_score'] = 0.7*news_content_df["title_polarity_score"] + 0.3*news_content_df["content_polarity_score"]
+    # news_content_df["title_polarity_score"] = (
+    #      news_content_df["title_sent_pos"] - news_content_df["title_sent_neg"]
+    # )
+    # news_content_df["content_polarity_score"] = (
+    #     news_content_df["content_sent_pos"] - news_content_df["content_sent_neg"]
+    # )
+    news_content_df["total_news"] = "[TITLE]: " + news_content_df["title"].fillna("").astype(str) + "\n[CONTENT]: " + news_content_df["content"].fillna("").astype(str)
+    print("Calculating sentiment scores for total news:")
+    polarity_score = calculate_sentiment_score(news_content_df["total_news"].astype(str).tolist(), model, tokenizer, batch_size=32, device=device)
     print("Aggregating sentiment scores by date...")
     news_sentiment_df = news_content_df.groupby("time").agg({
         # "title_sent_pos": "mean",
