@@ -121,7 +121,8 @@ def generate_sentiment_features(news_content_df, target_date_series, model, toke
     # )
     news_content_df["total_news"] = "[TITLE]: " + news_content_df["title"].fillna("").astype(str) + "\n[CONTENT]: " + news_content_df["content"].fillna("").astype(str)
     print("Calculating sentiment scores for total news:")
-    polarity_score = calculate_sentiment_score(news_content_df["total_news"].astype(str).tolist(), model, tokenizer, batch_size=32, device=device)
+    sentiment_scores = calculate_sentiment_score(news_content_df["total_news"].astype(str).tolist(),model,tokenizer,batch_size=32,device=device)
+    news_content_df["polarity_score"] = np.asarray(sentiment_scores["positive"]) - np.asarray(sentiment_scores["negative"])
     print("Aggregating sentiment scores by date...")
     news_sentiment_df = news_content_df.groupby("time").agg({
         # "title_sent_pos": "mean",
