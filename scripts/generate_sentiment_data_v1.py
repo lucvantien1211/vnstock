@@ -32,11 +32,74 @@ DEVICE = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
 # DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu") --- IGNORE ---
 TICKER_LIST = [
     #"ACB", 
-    "BID", "CTG", "HDB", "MBB", "SSB", "SHB",
-    "STB", "TCB", "VCB", "VPB", "LPB", "TPB", "VIB",
-    "EIB", "OCB", "MSB", "ABB", "NCB", "BAB", "KLB",
+    #"BID", 
+    # "CTG",
+    # "HDB", 
+    #"MBB", "SSB", "SHB",
+    #"STB", 
+    #"TCB", "VCB", "VPB", "LPB", "TPB", "VIB",
+    #"EIB", "OCB", "MSB", 
+    #"ABB",
+    #"BAB", 
+    #"KLB",
     "BVB", "VBB", "NAB", "PGB", "SGB"
 ]
+short_names = {
+    "ACB": "ACB",
+    "BID": "BIDV",
+    "CTG": "VietinBank",
+    "HDB": "HDBank",
+    "MBB": "MB Bank",
+    "SSB": "SeABank",
+    "SHB": "SHB",
+    "STB": "Sacombank",
+    "TCB": "Techcombank",
+    "VCB": "Vietcombank",
+    "VPB": "VPBank",
+    "LPB": "LPBank",
+    "TPB": "TPBank",
+    "VIB": "VIB",
+    "EIB": "Eximbank",
+    "OCB": "OCB",
+    "MSB": "MSB",
+    "ABB": "ABBANK",
+    "NCB": "NCB",
+    "BAB": "Bac A Bank",
+    "KLB": "KienlongBank",
+    "BVB": "BVBank",
+    "VBB": "VietBank",
+    "NAB": "Nam A Bank",
+    "PGB": "PGBank",
+    "SGB": "Saigonbank",
+}
+full_names = {
+    "ACB": "Ngân hàng TMCP Á Châu",
+    "BID": "Ngân hàng TMCP Đầu tư và Phát triển Việt Nam",
+    "CTG": "Ngân hàng TMCP Công Thương Việt Nam",
+    "HDB": "Ngân hàng TMCP Phát triển Thành phố Hồ Chí Minh",
+    "MBB": "Ngân hàng TMCP Quân đội",
+    "SSB": "Ngân hàng TMCP Đông Nam Á",
+    "SHB": "Ngân hàng TMCP Sài Gòn - Hà Nội",
+    "STB": "Ngân hàng TMCP Sài Gòn Thương Tín",
+    "TCB": "Ngân hàng TMCP Kỹ Thương Việt Nam",
+    "VCB": "Ngân hàng TMCP Ngoại thương Việt Nam",
+    "VPB": "Ngân hàng TMCP Việt Nam Thịnh Vượng",
+    "LPB": "Ngân hàng TMCP Lộc Phát Việt Nam",
+    "TPB": "Ngân hàng TMCP Tiên Phong",
+    "VIB": "Ngân hàng TMCP Quốc tế Việt Nam",
+    "EIB": "Ngân hàng TMCP Xuất Nhập khẩu Việt Nam",
+    "OCB": "Ngân hàng TMCP Phương Đông",
+    "MSB": "Ngân hàng TMCP Hàng Hải Việt Nam",
+    "ABB": "Ngân hàng TMCP An Bình",
+    "NCB": "Ngân hàng TMCP Quốc Dân",
+    "BAB": "Ngân hàng TMCP Bắc Á",
+    "KLB": "Ngân hàng TMCP Kiên Long",
+    "BVB": "Ngân hàng TMCP Bản Việt",
+    "VBB": "Ngân hàng TMCP Việt Nam Thương Tín",
+    "NAB": "Ngân hàng TMCP Nam Á",
+    "PGB": "Ngân hàng TMCP Thịnh vượng và Phát triển",
+    "SGB": "Ngân hàng TMCP Sài Gòn Công Thương",
+}
 
 def fix_date(target_date_series, date):
     if date in set(target_date_series):
@@ -45,17 +108,12 @@ def fix_date(target_date_series, date):
         return pd.to_datetime(estimate_next_day(date, period=1)[0])
     
 def calculate_sentiment_score(sentences):
-    all_scores = {
-        "positive": [],
-        "negative": []
-    }
-
-    MODEL_NAME = os.getenv("MODEL")
+    all_scores = []
 
     client = ChatOpenAI(
         api_key=os.getenv("FPT_KEY"),
         base_url=os.getenv("BASE_URL"),
-        model=MODEL_NAME,
+        model=os.getenv("MODEL"),
         temperature=0.6,
         reasoning_effort="high",
         extra_body={
@@ -67,32 +125,28 @@ def calculate_sentiment_score(sentences):
 
     for text in tqdm(sentences, desc="Calculating sentiment scores"):
         prompt = f"""
-        Analyze the sentiment of the following text.
+        Calculate the sentiment polarity for the target bank entities mentioned in the following text.
+        The valid bank entities are defined by the following mappings:
 
-        Return the probability that the text belongs to each sentiment class:
-        - positive
-        - neutral
-        - negative
+        short_names:
+        {short_names}
 
-        The probabilities must sum to 1.
+        full_names:
+        {full_names}
 
+        Only identify entities that correspond to banks in short_names or full_names. A bank may be mentioned using its ticker, short/brand name, or full Vietnamese name. Different names referring to the same bank must be treated as the same entity.
+        For each identified bank, assign a polarity score in the range [-1, 1]. A negative score indicates negative sentiment toward the bank. A score of 0 indicates neutral, mixed, or no clear sentiment toward the bank. A positive score indicates positive sentiment toward the bank.
         Return only in this format:
-        positive: <probability>
-        neutral: <probability>
-        negative: <probability>
-
+        polarity_score_<ticker>: <polarity_score>
+        For multiple banks:
+        polarity_score_<ticker_1>: <polarity_score>
+        polarity_score_<ticker_2>: <polarity_score>
         Text:
         "{text}"
         """
-
         chat_completion = client.invoke(prompt)
         response = chat_completion.content
-
-        p_pos = float(response.split("positive:")[1].split("\n")[0].strip())
-        p_neg = float(response.split("negative:")[1].split("\n")[0].strip())
-        all_scores["positive"].append(p_pos)
-        all_scores["negative"].append(p_neg)
-
+        all_scores.append(response)
     return all_scores
 
 
@@ -150,21 +204,37 @@ def generate_sentiment_features(news_content_df, target_date_series):
     news_content_df["total_news"] = "[TITLE]: " + news_content_df["title"].fillna("").astype(str) + "\n[CONTENT]: " + news_content_df["content"].fillna("").astype(str)
     print("Calculating sentiment scores for total news:")
     sent_scores = calculate_sentiment_score(news_content_df["total_news"].astype(str).tolist())
-    news_content_df["total_news_pos"] = sent_scores["positive"]
-    news_content_df["total_news_neg"] = sent_scores["negative"]
-    news_content_df["polarity_score"] = (
-        news_content_df["total_news_pos"] - news_content_df["total_news_neg"]
-    )
+    polarity_scores = pd.DataFrame()
+    for score in sent_scores:
+        if score is not None:
+            score_dict = {}
+            for line in score.splitlines():
+                if line.startswith("polarity_score_"):
+                    parts = line.split(":")
+                    if len(parts) == 2:
+                        column_name = parts[0].strip()
+                        value = parts[1].strip()
+                        try:
+                            polarity_score = float(value)
+                            score_dict[column_name] = polarity_score
+                        except (ValueError, TypeError):
+                            print(f"Invalid polarity score: {line!r}")
+                            score_dict[column_name] = np.nan
+            polarity_scores = pd.concat([polarity_scores, pd.DataFrame([score_dict])], ignore_index=True)
+        else:
+            polarity_scores = pd.concat([polarity_scores, pd.DataFrame([{}])], ignore_index=True)
     print("Aggregating sentiment scores by date...")
-    news_sentiment_df = news_content_df.groupby("time").agg({
-        # "title_sent_pos": "mean",
-        # "title_sent_neg": "mean",
-        # "content_sent_pos": "mean",
-        # "content_sent_neg": "mean"
-        "polarity_score": "mean"
-    }).reset_index()
+    polarity_scores["time"] = news_content_df["time"].values
+    polarity_scores = polarity_scores.groupby("time").mean().reset_index()
+    # news_sentiment_df = news_content_df.groupby("time").agg({
+    #     # "title_sent_pos": "mean",
+    #     # "title_sent_neg": "mean",
+    #     # "content_sent_pos": "mean",
+    #     # "content_sent_neg": "mean"
+    #     "polarity_score": "mean"
+    # }).reset_index()
     
-    return news_sentiment_df
+    return polarity_scores
 
 def main(ticker_list):
     print("Loading labeled data...")
