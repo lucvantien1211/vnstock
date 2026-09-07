@@ -19,7 +19,7 @@ ENV_PATH = ROOT / "experiment/LLM_generated_alphas/.env"
 load_dotenv(ENV_PATH)
 DATA_DIR = Path("./stock_data")
 NEWS_CONTENT_DIR = DATA_DIR / "raw" / "news_content"
-OUTPUT_DIR = DATA_DIR / "processed" / "sentiment_gen_merge"
+OUTPUT_DIR = DATA_DIR / "processed" / "sentiment_gen_merge_v1"
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 OG_COLUMNS = [
     "time", "ticker", "open", "high", "low", "close", "volume",
@@ -31,17 +31,17 @@ OG_COLUMNS = [
 DEVICE = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
 # DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu") --- IGNORE ---
 TICKER_LIST = [
-    #"ACB", 
-    #"BID", 
-    # "CTG",
-    # "HDB", 
-    #"MBB", "SSB", "SHB",
-    #"STB", 
-    #"TCB", "VCB", "VPB", "LPB", "TPB", "VIB",
-    #"EIB", "OCB", "MSB", 
-    #"ABB",
-    #"BAB", 
-    #"KLB",
+    "ACB", 
+    "BID", 
+    "CTG",
+    "HDB", 
+    "MBB", "SSB", "SHB",
+    "STB", 
+    "TCB", "VCB", "VPB", "LPB", "TPB", "VIB",
+    "EIB", "OCB", "MSB", 
+    "ABB",
+    "BAB", 
+    "KLB",
     "BVB", "VBB", "NAB", "PGB", "SGB"
 ]
 short_names = {

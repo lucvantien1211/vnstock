@@ -6,6 +6,7 @@ from pathlib import Path
 import pandas as pd
 import numpy as np
 from openai import OpenAI 
+from langchain_openai import ChatOpenAI
 from groq import Groq
 import json
 from collections import defaultdict
@@ -16,10 +17,10 @@ PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), os.pardir
 sys.path.insert(0, PROJECT_ROOT)
 ENV_PATH = ROOT / "experiment/LLM_generated_alphas/.env"
 dotenv.load_dotenv(ENV_PATH)
-SENTIMENT_DATA_DIR = ROOT / "stock_data/processed/sentiment_polarity_v1"
+SENTIMENT_DATA_DIR = ROOT / "stock_data/processed/sentiment_data"
 SENTIMENT_DATA_DIR.mkdir(parents=True, exist_ok=True)
 DATA_PATH = Path(PROJECT_ROOT) / "stock_data" / "processed" / "labeled_data_multiperiod_T2.parquet"
-ALPHAS_DIR = ROOT / "experiment/LLM_generated_alphas/alphas_100_v6"
+ALPHAS_DIR = ROOT / "experiment/LLM_generated_alphas/alphas_100_v11"
 ALPHAS_DIR.mkdir(parents=True, exist_ok=True)
 TICKER_DICT = {
     "ACB": "Asia Commercial Bank",
@@ -157,7 +158,7 @@ def prepare_feature_json(features):
 def generate_alphas_company():
     # print(f"Generating alphas for {ticker}...")
     # print(f"Loading sentiment data for {ticker}...")
-    sentiment_data_path = SENTIMENT_DATA_DIR / f"polarity_score.csv"
+    sentiment_data_path = SENTIMENT_DATA_DIR / f"polarity_score_v3.csv"
     # if not sentiment_data_path.exists():
 #     print(f"Sentiment data file for {ticker} not found at {sentiment_data_path}. Skipping.")
     #     return
@@ -246,25 +247,33 @@ def generate_alphas_company():
     Example Alpha: df['alpha_1'] = df['close_pct_2D'] * (1 + df['polarity_score_ABB'].fillna(0)) * (1 + (df['polarity_score_BID'].fillna(0) + df['polarity_score_CTG'].fillna(0)) / 2)
     (Explanation: This alpha combines two-day price momentum with ABB-specific news polarity and a small peer-sentiment confirmation signal. Missing news is treated as neutral, so the corresponding multiplier remains 1.)
     """
-    client = OpenAI(api_key=os.getenv("DS_KEY"), base_url=os.getenv("URL"))
-    MODEL_NAME=os.getenv("MODEL_NAME")
-    
-    print(f"Sending prompt to {MODEL_NAME}...")
-    chat_completion = client.chat.completions.create(
-        messages=[
-            {
-                "role": "user", "content": prompt,
-            }
-        ],
+    MODEL_NAME = os.getenv("MODEL")
+
+    client = ChatOpenAI(
+        api_key=os.getenv("FPT_KEY"),
+        base_url=os.getenv("BASE_URL"),
         model=MODEL_NAME,
-        reasoning_effort="max",
+        temperature=0.6,
+        reasoning_effort="high",
         extra_body={
             "thinking": {
                 "type": "enabled"
             }
         },
     )
-    print(getattr(chat_completion.choices[0].message, "reasoning_content", None))
+    chat_completion = client.invoke(prompt)
+    cot = (
+        chat_completion.additional_kwargs.get("reasoning_content")
+        or chat_completion.additional_kwargs.get("reasoning")
+        or chat_completion.response_metadata.get("reasoning_content")
+    )
+    response = chat_completion.content
+    cot_path = ALPHAS_DIR / f"thinking.txt"
+    if not cot_path.parent.exists():
+        cot_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(cot_path, "w") as f:
+        f.write(cot)
+    print(cot)
     # print("Sending to Groq...")
     # client = Groq(api_key=os.getenv("GROQ_API_KEY"))
     # chat_completion = client.chat.completions.create(
@@ -275,8 +284,7 @@ def generate_alphas_company():
     #     ],
     #     model="llama-3.3-70b-versatile",
     # )
-
-    response = chat_completion.choices[0].message.content
+    # response = chat_completion.choices[0].message.content
     
     # Save response to txt file
     output_path = ALPHAS_DIR / f"full_alphas.txt"

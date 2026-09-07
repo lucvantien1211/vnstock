@@ -8,7 +8,7 @@ from torch import nn
 from torch.utils.data import DataLoader
 from tqdm.auto import tqdm
 
-from dataset import TARGET_COLUMN, build_datasets
+from dataset import build_datasets
 from model import TransformerModel
 
 
@@ -21,9 +21,9 @@ def TransformerTrain(
     batch_size=64,
     lr=5e-5,
     epochs=100,
-    target_column=TARGET_COLUMN,
+    target_column="return_T1_to_T2",
     device=None,
-    return_loss_history=False,
+    return_loss_history=True,
 ):
     train_set, val_set, test_set, x_scaler, y_scaler = build_datasets(
         train_data, val_data, test_data, feature_columns, s_len, target_column

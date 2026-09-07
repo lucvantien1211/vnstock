@@ -7,9 +7,9 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
 data_path = PROJECT_ROOT / "stock_data" / "processed" / "labeled_data_multiperiod_T2.parquet"
-metric_path = PROJECT_ROOT / "experiment" / "transformer_v2" / "dm_test.csv"
-transformer_path = RESULT_PATH = PROJECT_ROOT / "experiment" / "transformer_v2" / "transformer_metrics.csv"
-lgbm_path = Path(PROJECT_ROOT) / "experiment" / "LLM_generated_alphas" / "results_v31_polarity_score" / "alpha_experiment_summary_v31.csv"
+metric_path = PROJECT_ROOT / "experiment" / "transformer_v3" / "dm_test.csv"
+transformer_path = RESULT_PATH = PROJECT_ROOT / "experiment" / "transformer_v3" / "transformer_metrics.csv"
+lgbm_path = Path(PROJECT_ROOT) / "experiment" / "LLM_generated_alphas" / "results_v33_polarity_score" / "alpha_experiment_summary_v33.csv"
 
 def get_pred_lgbm():
     df = pd.read_csv(lgbm_path)

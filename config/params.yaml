@@ -146,7 +146,8 @@ feature_selection_params:
 hyper_tuning:
   cv_folds: 3
   n_iter_bayes: 5
-  scoring_metric: roc_auc
+  # scoring_metric: roc_auc
+  scoring_metric: mse
   validation_period_days:
     T2: 2
     T30: 6
@@ -155,12 +156,14 @@ labeling:
   price_col_source: avg_price
   threshold: 0.03
 model:
-  active_model: stacking
+  # active_model: stacking
   lightgbm:
     base_model_args:
       class_weight: balanced
-      metric: auc
-      objective: binary
+      # metric: auc
+      # objective: binary
+      metric: mse
+      objective: regression 
       random_state: 42
     search_spaces:
       colsample_bytree:

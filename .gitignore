@@ -226,3 +226,4 @@ stock_data/
 
 # Experiment folder
 experiment/
+nohup.out 

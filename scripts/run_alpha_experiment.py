@@ -19,7 +19,7 @@ from skopt import BayesSearchCV
 from skopt.space import Real, Categorical, Integer
 from sklearn.model_selection import PredefinedSplit
 from sklearn.metrics import (
-    mean_absolute_error, mean_squared_error, r2_score
+    mean_absolute_error, mean_squared_error, r2_score, mean_absolute_percentage_error
 )
 from sklearn.preprocessing import QuantileTransformer, StandardScaler
 from sklearn.compose import ColumnTransformer
@@ -33,8 +33,8 @@ from modules.utils import load_yaml
 from modules.filter_relevant_features import calc_iv_return_rel_features
 
 
-SENTIMENT_DATA_DIR = Path(PROJECT_ROOT) / "stock_data" / "processed" / "sentiment_data"
-DEFAULT_OUTPUT_DIR = Path(PROJECT_ROOT) / "experiment" / "LLM_generated_alphas" / "results_v31_polarity_score"
+SENTIMENT_DATA_DIR = Path(PROJECT_ROOT) / "stock_data" / "processed" / "sentiment_gen_merge_v1"
+DEFAULT_OUTPUT_DIR = Path(PROJECT_ROOT) / "experiment" / "LLM_generated_alphas" / "results_v36_polarity_score"
 DEFAULT_OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 TICKER = [
     "ACB", "BID", "CTG", "HDB", "MBB", "SSB", "VCB", "TCB",
@@ -63,7 +63,7 @@ RETURN_COLS = [f"return_T{start}_to_T{end}" for start, end in periods_start_end]
 
 
 def load_sentiment_data(ticker):
-    sentiment_file = SENTIMENT_DATA_DIR/f"polarity_score_v2.csv"
+    sentiment_file = SENTIMENT_DATA_DIR/f"polarity_score.csv"
     if not sentiment_file.exists():
         print(f"Sentiment file for {ticker} not found.")
         return None
@@ -235,11 +235,6 @@ def calculate_psi_dataframe(train_df, other_df, bins=10):
 
 
 def calculate_model_output_psi(model, X_train, X_val, bins=10):
-    """Calculate PSI between train and validation regression predictions.
-
-    Train predictions define the expected distribution and validation
-    predictions define the actual distribution.
-    """
     train_predictions = model.predict(X_train)
     val_predictions = model.predict(X_val)
     return calculate_psi(train_predictions, val_predictions, bins=bins)
@@ -335,13 +330,6 @@ def get_search_spaces(model_params):
     return search_spaces
 
 
-def get_regressor_params(model_params):
-    params = model_params["base_model_args"].copy()
-    params.pop("class_weight", None)
-    params.update(objective="regression", metric="mse")
-    return params
-
-
 def hyperparameter_tuning(hyper_tuning_params, model_params, X_train, y_train, X_val, y_val):
     fit_params = {
         "eval_metric": "mse",
@@ -350,8 +338,7 @@ def hyperparameter_tuning(hyper_tuning_params, model_params, X_train, y_train, X
             #lgb.log_evaluation(period=0),
         ]
     }
-    regressor_params = get_regressor_params(model_params)
-    lgbm_estimator = lgb.LGBMRegressor(**regressor_params)
+    lgbm_estimator = lgb.LGBMRegressor(**model_params['base_model_args'])
     
     X_train_val = pd.concat([X_train, X_val])
     y_train_val = pd.concat([y_train, y_val])
@@ -366,8 +353,8 @@ def hyperparameter_tuning(hyper_tuning_params, model_params, X_train, y_train, X
         cv=cv,
         n_jobs=-1,
         verbose=0,
-        scoring="neg_root_mean_squared_error",
-        random_state=regressor_params.get('random_state', 42)
+        scoring="neg_mean_squared_error",
+        random_state=model_params['base_model_args'].get('random_state', 42)
     )
 
     bayes_search.fit(X_train_val, y_train_val, **fit_params)
@@ -377,15 +364,13 @@ def hyperparameter_tuning(hyper_tuning_params, model_params, X_train, y_train, X
 
 
 def train_final_model(model_params, best_params, X_train, y_train, X_val, y_val):
-    final_params = get_regressor_params(model_params)
-    final_params.update(best_params)
-    model = lgb.LGBMRegressor(**final_params)
+    model = lgb.LGBMRegressor(**model_params["base_model_args"],**best_params,)
     model.fit(
         X_train,
         y_train,
         eval_set=[(X_train, y_train), (X_val, y_val)],
         eval_names=["train", "val"],
-        eval_metric="rmse",
+        eval_metric="mse",
         callbacks=[lgb.early_stopping(50), lgb.log_evaluation(0)],
     )
     return model
@@ -399,6 +384,7 @@ def evaluate_model(model, X_test, y_test):
         "mse": mse,
         "rmse": np.sqrt(mse),
         "r2": r2_score(y_test, y_pred),
+        "mape": mean_absolute_percentage_error(y_test, y_pred)
     }
     return metrics, y_pred
 
@@ -533,7 +519,7 @@ def run_single_scenario(
 
     best_params = hyperparameter_tuning(hyper_tuning_params, model_params, X_train, y_train, X_val, y_val)
     final_model = train_final_model(model_params, best_params, X_train, y_train, X_val, y_val)
-    metrics, _ = evaluate_model(final_model, X_test, y_test)
+    metrics, y_pred = evaluate_model(final_model, X_test, y_test)
 
     # Save plots
     ticker_output_dir = output_dir / ticker
@@ -546,6 +532,7 @@ def run_single_scenario(
     result = {
         "ticker": ticker,
         "scenario": scenario_name,
+        "prediction": y_pred,
         "n_train": len(train_df),
         "n_val": len(val_df),
         "n_test": len(test_df),
@@ -554,6 +541,7 @@ def run_single_scenario(
         "mse": metrics["mse"],
         "rmse": metrics["rmse"],
         "r2": metrics["r2"],
+        "mape": metrics["mape"],
         "best_params": best_params,
         "regression_plot": str(regression_plot_path),
         "feature_importance_plot": str(fi_path),
@@ -660,7 +648,7 @@ def run_experiment_for_tickers(tickers: list[str], output_dir: Path):
                 ticker=ticker,
             )
             all_results.append(res_baseline)
-            print(f"[INFO] Done baseline for {ticker}: RMSE={res_baseline['rmse']:.6f}")
+            print(f"[INFO] Done baseline for {ticker}: MSE={res_baseline['mse']:.6f}")
         except Exception as e:
             print(f"[ERROR] baseline failed for {ticker}: {e}")
 
@@ -681,7 +669,7 @@ def run_experiment_for_tickers(tickers: list[str], output_dir: Path):
                 ticker=ticker,
             )
             all_results.append(res_with_alpha)
-            print(f"[INFO] Done with_alpha for {ticker}: RMSE={res_with_alpha['rmse']:.6f}")
+            print(f"[INFO] Done with_alpha for {ticker}: MSE={res_with_alpha['mse']:.6f}")
         except Exception:
             traceback.print_exc()
             
@@ -701,7 +689,7 @@ def run_experiment_for_tickers(tickers: list[str], output_dir: Path):
                 ticker=ticker,
             )
             all_results.append(res_no_alpha)
-            print(f"[INFO] Done no_alpha for {ticker}: RMSE={res_no_alpha['rmse']:.6f}")
+            print(f"[INFO] Done no_alpha for {ticker}: MSE={res_no_alpha['mse']:.6f}")
         except Exception as e:
             print(f"[ERROR] no_alpha failed for {ticker}: {e}")
             
@@ -731,7 +719,7 @@ def run_experiment_for_tickers(tickers: list[str], output_dir: Path):
 
     # Save csv
     summary_df = pd.DataFrame(all_results)
-    summary_csv = output_dir / "alpha_experiment_summary_v31.csv"
+    summary_csv = output_dir / "alpha_experiment_summary_v36.csv"
     summary_df.to_csv(summary_csv, index=False)
 
     # Save txt

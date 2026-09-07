@@ -8,7 +8,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
+from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score, mean_absolute_percentage_error
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
@@ -24,9 +24,9 @@ from scripts.run_alpha_experiment import (
 from training import TransformerTrain 
 
 DATA_PATH = PROJECT_ROOT / "stock_data" / "processed" / "labeled_data_multiperiod_T2.parquet"
-RESULT_PATH = PROJECT_ROOT / "experiment" / "transformer_v2" / "transformer_metrics.csv"
-TICKER_RESULT_DIR = PROJECT_ROOT / "experiment" / "transformer_v2" / "ticker_metrics"
-LOSS_PLOT_DIR = PROJECT_ROOT / "experiment" / "transformer_v2" / "loss_plots"
+RESULT_PATH = PROJECT_ROOT / "experiment" / "transformer_v3" / "transformer_metrics.csv"
+TICKER_RESULT_DIR = PROJECT_ROOT / "experiment" / "transformer_v3" / "ticker_metrics"
+LOSS_PLOT_DIR = PROJECT_ROOT / "experiment" / "transformer_v3" / "loss_plots"
 
 
 def prepare_transformer_data(ticker: str, scenario: str):
@@ -34,7 +34,7 @@ def prepare_transformer_data(ticker: str, scenario: str):
     frame = frame[frame["ticker"] == ticker].copy()
     sentiment = load_sentiment_data(ticker)
     frame = calculate_alpha_features(frame, sentiment, ticker)
-    frame["label"] = (frame["return_T1_to_T2"] >= 0.01).astype(int)
+    # frame["label"] = (frame["return_T1_to_T2"] >= 0.01).astype(int)
     train, val, test = split_dataset(frame, purpose="train_val_test")
     features = select_features(
         train,
@@ -66,6 +66,7 @@ def calculate_metrics(actual: np.ndarray, predictions: np.ndarray) -> dict[str, 
         "mse": mse,
         "rmse": np.sqrt(mse),
         "r2": r2_score(actual, predictions),
+        "mape": mean_absolute_percentage_error(actual, predictions),
         "directional_accuracy": np.mean((actual >= 0) == (predictions >= 0)),
     }
 
@@ -87,7 +88,6 @@ def save_loss_plot(loss_history: dict[str, list[float]], out_path: Path, title: 
 
 
 def main():
-    # Change experiment settings here; this script intentionally has no parse_args.
     ticker_list = [
         "ABB", "TCB", "EIB", "SGB", "SHB", "VCB", "ACB", "BID", "CTG",
         "HDB", "MBB", "SSB", "LPB", "BAB", "VPB", "NAB", "TPB", "BVB",
@@ -129,13 +129,14 @@ def main():
                 "ticker": ticker,
                 "scenario": scenario,
                 "target": "return_T1_to_T2",
+                "predictions": predictions,
                 "n_features": len(features),
                 "n_train": len(train),
                 "n_val": len(val),
                 "n_test": len(test),
                 # "seq_len": seq_len,
                 # "best_val_loss_scaled": best_loss,
-                "loss_plot": str(loss_plot_path),
+                #"loss_plot": str(loss_plot_path),
                 **metrics,
                 # "status": "success",
                 # "error": "",
@@ -151,14 +152,13 @@ def main():
                 "ticker": ticker,
                 "scenario": scenario,
                 "target": "return_T1_to_T2",
+                "predictions": None,
                 # "status": "failed",
                 # "error": str(exc),
             }
 
         all_results.append(ticker_result)
 
-        # Save one metrics CSV per ticker and refresh the combined CSV. This
-        # also preserves completed results if a later training run is stopped.
         ticker_result_path = TICKER_RESULT_DIR / f"{ticker}_transformer_metrics.csv"
         pd.DataFrame([ticker_result]).to_csv(ticker_result_path, index=False)
         pd.DataFrame(all_results).to_csv(RESULT_PATH, index=False)

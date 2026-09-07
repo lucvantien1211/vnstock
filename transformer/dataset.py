@@ -6,7 +6,6 @@ import torch
 from sklearn.preprocessing import MinMaxScaler
 from torch.utils.data import Dataset
 
-
 def _time_features(dates: pd.Series) -> np.ndarray:
     dates = pd.DatetimeIndex(pd.to_datetime(dates))
     return np.column_stack((dates.month, dates.dayofweek, dates.day)).astype(np.int64)
@@ -49,22 +48,24 @@ class AmaData(Dataset):
         labels: np.ndarray,
         time_marks: np.ndarray,
         x_scaler: MinMaxScaler,
+        y_scaler: MinMaxScaler,
     ) -> None:
         n_samples, seq_len, n_features = values.shape
         scaled_x = x_scaler.transform(values.reshape(-1, n_features)).reshape(
             n_samples, seq_len, n_features
         )
+        scaled_y = y_scaler.transform(labels)
+
         self.values = torch.as_tensor(scaled_x, dtype=torch.float32).permute(0, 2, 1)
-        # BCEWithLogitsLoss expects binary targets, not scaled return values.
-        if not np.isin(labels, (0.0, 1.0)).all():
-            raise ValueError("Classification labels must contain only 0 and 1")
-        self.labels = torch.as_tensor(labels, dtype=torch.float32).unsqueeze(-1)
+        self.labels = torch.as_tensor(scaled_y, dtype=torch.float32).unsqueeze(-1)
         self.time_marks = torch.as_tensor(time_marks, dtype=torch.long).permute(0, 2, 1)
 
     def __len__(self) -> int:
         return len(self.values)
 
     def __getitem__(self, idx: int):
+        # The current TransformerModel keeps this four-argument interface even
+        # though its encoder implementation only consumes x directly.
         return self.values[idx], self.labels[idx], self.time_marks[idx], self.time_marks[idx]
 
 
@@ -77,13 +78,15 @@ def build_datasets(
     target_column: str = "return_T1_to_T2",
 ):
     x_scaler = MinMaxScaler()
+    y_scaler = MinMaxScaler()
     x_scaler.fit(train_frame[feature_columns].to_numpy(dtype=np.float32))
+    y_scaler.fit(train_frame[[target_column]].to_numpy(dtype=np.float32))
 
     datasets = []
     for frame in (train_frame, val_frame, test_frame):
         values, labels, marks = create_sequences(
             frame, feature_columns, seq_len, target_column
         )
-        datasets.append(AmaData(values, labels, marks, x_scaler))
+        datasets.append(AmaData(values, labels, marks, x_scaler, y_scaler))
 
-    return (*datasets, x_scaler)
+    return (*datasets, x_scaler, y_scaler)
