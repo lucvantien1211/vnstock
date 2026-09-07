@@ -28,7 +28,7 @@ from sklearn.compose import ColumnTransformer
 PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), os.pardir))
 sys.path.insert(0, PROJECT_ROOT)
 
-from modules.apply_alphas_v17 import apply_alphas_company
+from modules.apply_alphas_v18 import apply_alphas_company
 from modules.utils import load_yaml
 from modules.filter_relevant_features import calc_iv_return_rel_features
 
@@ -36,6 +36,7 @@ from modules.filter_relevant_features import calc_iv_return_rel_features
 SENTIMENT_DATA_DIR = Path(PROJECT_ROOT) / "stock_data" / "processed" / "sentiment_gen_merge_v1"
 DEFAULT_OUTPUT_DIR = Path(PROJECT_ROOT) / "experiment" / "LLM_generated_alphas" / "results_v36_polarity_score"
 DEFAULT_OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+ALPHA_USE = Path(PROJECT_ROOT) / "experiment" / "LLM_generated_alphas" / "results_v36_polarity_score" / "alphas_importance.csv"
 TICKER = [
     "ACB", "BID", "CTG", "HDB", "MBB", "SSB", "VCB", "TCB",
     "EIB", "SHB", "ABB", "SGB", "LPB", "BAB", "VPB", "NAB",
@@ -471,6 +472,35 @@ def scale_feature(X_train, X_val, X_test):
 
     return X_train_scaled, X_val_scaled, X_test_scaled
 
+def alphas_using(model, ticker, scenario_name, output_path=ALPHA_USE, top_n: int = 30):
+    if top_n < 1:
+        raise ValueError("top_n must be positive")
+    booster = model.booster_
+    importances = booster.feature_importance(importance_type="gain")
+    features = booster.feature_name()
+    top_features = (
+        pd.DataFrame({"feature": features, "importance_gain": importances})
+        .sort_values("importance_gain", ascending=False)
+        .head(top_n)
+    )
+    alpha_names = [f for f in top_features["feature"] if "alpha" in f.lower()]
+    output_path = Path(output_path)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    row = pd.DataFrame([{
+        "ticker": ticker,
+        "scenario": scenario_name,
+        "alphas": ",".join(alpha_names),
+    }])
+    if output_path.exists() and output_path.stat().st_size:
+        previous = pd.read_csv(output_path, keep_default_na=False)
+        if "scenario" not in previous.columns:
+            previous["scenario"] = ""
+        same_run = (previous["ticker"] == ticker) & (previous["scenario"] == scenario_name)
+        row = pd.concat([previous.loc[~same_run], row], ignore_index=True)
+    row.to_csv(output_path, index=False)
+    return alpha_names
+
+
 def run_single_scenario(
     df_ticker, scenario_name, iv_filter, use_sentiment, use_alpha, psi_filter, scale_features, params, output_dir, ticker
 ):
@@ -528,6 +558,8 @@ def run_single_scenario(
     fi_path = ticker_output_dir / f"{ticker}_{scenario_name}_feature_importance.png"
     save_regression_plot(final_model, X_test, y_test, regression_plot_path, f"{ticker} - {scenario_name} Actual vs Predicted")
     save_feature_importance_plot(final_model, fi_path, f"{ticker} - {scenario_name} Feature Importance")
+    if scenario_name == "sentiment_with_alpha":
+        alphas_using(final_model, ticker, scenario_name, output_path=output_dir / ALPHA_USE.name, top_n=30)
 
     result = {
         "ticker": ticker,
@@ -669,6 +701,7 @@ def run_experiment_for_tickers(tickers: list[str], output_dir: Path):
                 ticker=ticker,
             )
             all_results.append(res_with_alpha)
+            
             print(f"[INFO] Done with_alpha for {ticker}: MSE={res_with_alpha['mse']:.6f}")
         except Exception:
             traceback.print_exc()
