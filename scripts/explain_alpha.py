@@ -11,7 +11,8 @@ from langchain_openai import ChatOpenAI
 ROOT = Path(__file__).resolve().parent.parent
 ENV_PATH = ROOT / "experiment" / "LLM_generated_alphas" / ".env"
 alphas_list = (ROOT / "experiment" / "LLM_generated_alphas" / "alphas_100_v6"/ "full_alphas.txt")
-alphas_importance = ROOT / "experiment" / "alphas_importance.csv"
+alphas_importance = ROOT / "experiment" / "LLM_generated_alphas" / "results_v36_polarity_score" / "alphas_importance.csv"
+explain_alpha_output = ROOT / "experiment" / "LLM_generated_alphas" / "results_v36_polarity_score" / "explain_alpha_output.csv"
 
 load_dotenv(ENV_PATH)
 
@@ -82,12 +83,21 @@ def explain_alpha() -> None:
                 "expected signal direction and the role of each component.\n\n"
                 f"{formula}"
             )
+            print(f"Explaination for ticker {ticker}, alpha {alpha_name}: {prompt}")
             response = client.invoke(prompt)
             print(
                 f"Ticker: {ticker}, Alpha: {alpha_name}, "
                 f"Explanation: {response.content}"
             )
-
+            response_df = pd.DataFrame(
+                {
+                    "ticker": [ticker],
+                    "alpha_name": [alpha_name],
+                    "formula": [formula],
+                    "explanation": [response.content],
+                }
+            )
+            response_df.to_csv(explain_alpha_output, mode="a", header=False, index=False)
 
 if __name__ == "__main__":
     explain_alpha()
