@@ -18,33 +18,15 @@ explain_alpha_output = ROOT / "experiment" / "LLM_generated_alphas" / "results_v
 load_dotenv(ENV_PATH)
 
 
-def _extract_alpha_formulas(path: Path) -> dict[str, str]:
+def extract_alpha_formulas(path: Path) -> dict[str, str]:
     text = path.read_text(encoding="utf-8")
     code_blocks = re.findall(r"```python\s*(.*?)```", text, flags=re.DOTALL)
-    if not code_blocks:
-        print(f"Warning: No Python code block found in {path}")
-
     formulas: dict[str, str] = {}
     for code in code_blocks:
-        try:
-            tree = ast.parse(code)
-        except SyntaxError as exc:
-            print(f"Warning: Invalid Python code in {path}: {exc}")
-            continue
-
+        tree = ast.parse(code)
         for node in tree.body:
-            if not isinstance(node, (ast.Assign, ast.AnnAssign)):
-                continue
-
             targets = node.targets if isinstance(node, ast.Assign) else [node.target]
             for target in targets:
-                if not (
-                    isinstance(target, ast.Subscript)
-                    and isinstance(target.value, ast.Name)
-                    and target.value.id == "df"
-                ):
-                    continue
-
                 key = target.slice
                 if isinstance(key, ast.Constant) and isinstance(key.value, str):
                     alpha_name = key.value
@@ -55,7 +37,7 @@ def _extract_alpha_formulas(path: Path) -> dict[str, str]:
     return formulas
 
 def explain_alpha() -> None:
-    formulas = _extract_alpha_formulas(alphas_list)
+    formulas = extract_alpha_formulas(alphas_list)
     alphas_using = pd.read_csv(alphas_importance)
     cot = thinking.read_text(encoding="utf-8")
     source = alphas_list.read_text(encoding="utf-8")
