@@ -1,450 +1,216 @@
 import pandas as pd
 import numpy as np
 
+   
+def apply_alphas(df):
+    sent_cols = [
+        'polarity_score_ACB', 'polarity_score_BID', 'polarity_score_CTG',
+        'polarity_score_HDB', 'polarity_score_MBB', 'polarity_score_SSB',
+        'polarity_score_VCB', 'polarity_score_TCB', 'polarity_score_EIB',
+        'polarity_score_SHB', 'polarity_score_ABB', 'polarity_score_SGB',
+        'polarity_score_LPB', 'polarity_score_BAB', 'polarity_score_VPB',
+        'polarity_score_NAB', 'polarity_score_TPB', 'polarity_score_BVB',
+        'polarity_score_STB', 'polarity_score_PGB', 'polarity_score_VIB',
+        'polarity_score_KLB', 'polarity_score_OCB', 'polarity_score_MSB',
+        'polarity_score_VBB'
+    ]
 
-def apply_alphas_ABB(df):
-    df = df.copy()
-    print("Applying alphas for ABB...")
-    # Calculate alpha_1: volatility-scaled momentum signal with sentiment filter
-    df['alpha_1'] = df['volume_std_30'] * df['close_pct_1D'] * \
-        (df['content_sent_pos_disc'] + df['title_sent_neg_disc'])
+    # --- Aggregate sentiment signals ---
+    sector_mean = df[sent_cols].mean(axis=1, skipna=True).fillna(0)
+    sector_std = df[sent_cols].std(axis=1, skipna=True).fillna(0)
+    sector_pos = (df[sent_cols] > 0).sum(axis=1)
+    sector_neg = (df[sent_cols] < 0).sum(axis=1)
+    sector_breadth = (sector_pos - sector_neg).fillna(0)
+    sector_max = df[sent_cols].max(axis=1).fillna(0)
+    sector_min = df[sent_cols].min(axis=1).fillna(0)
 
-    # Calculate alpha_2: sentiment-driven trend following signal
-    df['alpha_2'] = (df['close_pct_2D'] > 0).astype(int) * df['content_sent_pos_disc'] * df['close_pct_1D'] +\
-        (df['close_pct_2D'] < 0).astype(int) * df['content_sent_neg_disc'] * df['close_pct_1D']
+    # --- Sentiment momentum (daily change) for selected banks ---
+    mom_ACB = df['polarity_score_ACB'].diff()
+    mom_BID = df['polarity_score_BID'].diff()
+    mom_CTG = df['polarity_score_CTG'].diff()
+    mom_VCB = df['polarity_score_VCB'].diff()
+    mom_TCB = df['polarity_score_TCB'].diff()
 
-    # Calculate alpha_3: volume-weighted sentiment signal
-    df['alpha_3'] = df['volume_ewm_20'] * (df['content_sent_pos_disc'] - df['content_sent_neg_disc'])
+    # --- Relative sentiment (bank vs sector mean) ---
+    rel_ACB = df['polarity_score_ACB'] - sector_mean
+    rel_BID = df['polarity_score_BID'] - sector_mean
+    rel_CTG = df['polarity_score_CTG'] - sector_mean
+    rel_VCB = df['polarity_score_VCB'] - sector_mean
+    rel_TCB = df['polarity_score_TCB'] - sector_mean
 
-    # Calculate alpha_4: std deviation-scaled sentiment signal
-    df['alpha_4'] = df['close_std_5'] * (df['content_sent_pos_disc'] + df['title_sent_pos_disc'] - df['content_sent_neg_disc'] - df['title_sent_neg_disc'])
+    # ============================================================
+    # ALPHAS 1–25: Individual sentiment × diverse regular features
+    # ============================================================
+    df['alpha_1'] = df['close_pct_2D'] * (1 + df['polarity_score_ACB'].fillna(0))
+    df['alpha_2'] = df['close_pct_7D'] * (1 + df['polarity_score_BID'].fillna(0))
+    df['alpha_3'] = df['close_pct_30D'] * (1 + df['polarity_score_CTG'].fillna(0))
+    df['alpha_4'] = df['volume_pct_1D'] * (1 + df['polarity_score_HDB'].fillna(0))
+    df['alpha_5'] = df['volume_pct_7D'] * (1 + df['polarity_score_MBB'].fillna(0))
+    df['alpha_6'] = df['close_std_ratio_5_30'] * (1 + df['polarity_score_SSB'].fillna(0))
+    df['alpha_7'] = df['volume_mean_ratio_5_30'] * (1 + df['polarity_score_VCB'].fillna(0))
+    df['alpha_8'] = df['ticker_rsi_14D'] * (1 + df['polarity_score_TCB'].fillna(0))
+    df['alpha_9'] = (70 - df['ticker_rsi_14D']) * (1 + df['polarity_score_EIB'].fillna(0))
+    df['alpha_10'] = df['ticker_ovn_price_pct_change'] * (1 + df['polarity_score_SHB'].fillna(0))
+    df['alpha_11'] = df['vn30_close_pct_1D'] * (1 + df['polarity_score_ABB'].fillna(0))
+    df['alpha_12'] = df['gold_buy_price_pct_7D'] * (1 + df['polarity_score_SGB'].fillna(0))
+    df['alpha_13'] = df['ROE (%)_pct_1Q'] * (1 + df['polarity_score_LPB'].fillna(0))
+    df['alpha_14'] = df['P/E_pct_1Q'] * (1 + df['polarity_score_BAB'].fillna(0))
+    df['alpha_15'] = (df['close_ewm_10'] / df['close'] - 1) * (1 + df['polarity_score_VPB'].fillna(0))
+    df['alpha_16'] = (df['close'] / df['close_ewm_50'] - 1) * (1 + df['polarity_score_NAB'].fillna(0))
+    df['alpha_17'] = ((df['close'] - df['close_ewm_20']) / df['close_ewm_20']) * (1 + df['polarity_score_TPB'].fillna(0))
+    df['alpha_18'] = df['close_pct_60D'] * (1 + df['polarity_score_BVB'].fillna(0))
+    df['alpha_19'] = df['high_pct_2D'] * (1 + df['polarity_score_STB'].fillna(0))
+    df['alpha_20'] = df['low_pct_2D'] * (1 + df['polarity_score_PGB'].fillna(0))
+    df['alpha_21'] = df['open_pct_2D'] * (1 + df['polarity_score_VIB'].fillna(0))
+    df['alpha_22'] = df['avg_price_pct_2D'] * (1 + df['polarity_score_KLB'].fillna(0))
+    df['alpha_23'] = (df['close_std_5'] / df['close_mean_5']) * (1 + df['polarity_score_OCB'].fillna(0))
+    df['alpha_24'] = (df['volume_std_5'] / df['volume_mean_5']) * (1 + df['polarity_score_MSB'].fillna(0))
+    df['alpha_25'] = (df['avg_price_std_5'] / df['avg_price_mean_5']) * (1 + df['polarity_score_VBB'].fillna(0))
 
-    # Calculate alpha_5: mean reversion with sentiment filter
-    df['alpha_5'] = (df['avg_price_std_5'] > df['avg_price_std_30']).astype(int) * df['content_sent_neg_disc'] * df['close_pct_1D'] + \
-        (df['avg_price_std_5'] < df['avg_price_std_30']).astype(int) * df['content_sent_pos_disc'] * df['close_pct_1D']
-        
-    alpha_cols = [col for col in df.columns if col.startswith('alpha_')]
-    df[alpha_cols] = df[alpha_cols].ffill().fillna(0)
-    print("Alpha application for ABB completed.")
+    # ============================================================
+    # ALPHAS 26–100: Aggregated sentiment and multi‑factor signals
+    # ============================================================
+
+    # --- Momentum + sector sentiment ---
+    df['alpha_26'] = df['close_pct_7D'] * (1 + sector_mean)
+    df['alpha_27'] = df['close_pct_7D'] * (1 - sector_std)          # high dispersion dampens
+    df['alpha_28'] = df['close_pct_30D'] * (1 + sector_breadth)
+    df['alpha_29'] = df['close_pct_1D'] * (1 + sector_mean - sector_std)
+    df['alpha_30'] = df['close_pct_2D'] * (1 + sector_max)           # best sentiment boost
+
+    # --- Reversal / RSI + sentiment ---
+    df['alpha_31'] = (70 - df['ticker_rsi_14D']) * (1 + sector_mean) # oversold + positive sentiment
+    df['alpha_32'] = (df['ticker_rsi_14D'] - 30) * (1 - sector_mean) # overbought + negative sentiment
+    df['alpha_33'] = (df['ticker_rsi_7D'] - 50) * (1 + sector_breadth)
+
+    # --- Volume + sentiment ---
+    df['alpha_34'] = df['volume_pct_1D'] * (1 + sector_mean)
+    df['alpha_35'] = df['volume_pct_7D'] * (1 + sector_breadth)
+    df['alpha_36'] = df['volume_pct_30D'] * (1 + sector_mean)
+    df['alpha_37'] = df['volume_mean_ratio_5_30'] * (1 + sector_mean)
+    df['alpha_38'] = df['volume_mean_ratio_5_60'] * (1 + sector_breadth)
+
+    # --- Volatility + sentiment ---
+    df['alpha_39'] = df['close_std_ratio_5_30'] * (1 + sector_mean)
+    df['alpha_40'] = df['close_std_ratio_5_60'] * (1 - sector_std)
+    df['alpha_41'] = (df['close_std_5'] / df['close_mean_5']) * (1 - sector_std)
+    df['alpha_42'] = (df['volume_std_5'] / df['volume_mean_5']) * (1 + sector_mean)
+
+    # --- Market (VN30) + sentiment ---
+    df['alpha_43'] = df['vn30_close_pct_1D'] * (1 + sector_mean)
+    df['alpha_44'] = df['vn30_close_pct_7D'] * (1 + sector_breadth)
+    df['alpha_45'] = df['vn30_close_pct_30D'] * (1 + sector_mean)
+    df['alpha_46'] = df['vn30_avg_price_pct_7D'] * (1 + sector_mean)
+
+    # --- Gold + sentiment (safe haven) ---
+    df['alpha_47'] = df['gold_buy_price_pct_7D'] * (1 - sector_mean) # gold up + negative sentiment → risk‑off
+    df['alpha_48'] = df['gold_sell_price_pct_7D'] * (1 - sector_mean)
+    df['alpha_49'] = df['gold_buy_price_pct_30D'] * (1 - sector_breadth)
+
+    # --- Fundamentals + sentiment ---
+    df['alpha_50'] = df['ROE (%)_pct_1Q'] * (1 + sector_mean)
+    df['alpha_51'] = df['Net Profit Margin (%)_pct_1Q'] * (1 + sector_mean)
+    df['alpha_52'] = df['EPS (VND)_pct_1Q'] * (1 + sector_breadth)
+    df['alpha_53'] = df['BVPS (VND)_pct_1Q'] * (1 + sector_mean)
+    df['alpha_54'] = df['P/E_pct_1Q'] * (1 - sector_mean)            # cheaper + positive sentiment
+    df['alpha_55'] = df['P/B_pct_1Q'] * (1 - sector_mean)
+
+    # --- Technical (EWMA, OVN) + sentiment ---
+    df['alpha_56'] = (df['close_ewm_10'] / df['close'] - 1) * (1 + sector_mean)
+    df['alpha_57'] = (df['close'] / df['close_ewm_50'] - 1) * (1 + sector_mean)
+    df['alpha_58'] = ((df['close'] - df['close_ewm_20']) / df['close_ewm_20']) * (1 + sector_breadth)
+    df['alpha_59'] = ((df['close'] - df['close_ewm_100']) / df['close_ewm_100']) * (1 + sector_mean)
+    df['alpha_60'] = df['ticker_ovn_price_pct_change'] * (1 + sector_mean)
+
+    # --- Cross‑sectional dispersion / breadth ---
+    df['alpha_61'] = df['close_pct_2D'] * (1 + sector_std)           # high dispersion = uncertainty
+    df['alpha_62'] = df['close_pct_7D'] * (1 - sector_std)           # low dispersion = calm
+    df['alpha_63'] = df['close_pct_30D'] * (1 + sector_breadth)
+    df['alpha_64'] = df['close_pct_2D'] * (1 + sector_pos)           # many positive banks
+    df['alpha_65'] = df['close_pct_2D'] * (1 - sector_neg)           # few negative banks
+
+    # --- Price‑volume interaction + sentiment ---
+    df['alpha_66'] = (df['close_pct_1D'] * df['volume_pct_1D']) * (1 + sector_mean)
+    df['alpha_67'] = (df['close_pct_2D'] * df['volume_pct_2D']) * (1 + sector_breadth)
+    df['alpha_68'] = (df['close_pct_7D'] * df['volume_pct_7D']) * (1 + sector_mean)
+    df['alpha_69'] = (df['close_pct_30D'] * df['volume_pct_30D']) * (1 + sector_mean)
+    df['alpha_70'] = (df['close_pct_60D'] * df['volume_pct_60D']) * (1 + sector_mean)
+
+    # --- Multi‑factor combinations ---
+    df['alpha_71'] = (df['close_pct_2D'] - df['close_pct_7D']) * (1 + sector_mean)  # short‑term acceleration
+    df['alpha_72'] = (df['close_pct_7D'] - df['close_pct_30D']) * (1 + sector_mean)
+    df['alpha_73'] = (df['close_pct_30D'] - df['close_pct_60D']) * (1 + sector_breadth)
+    df['alpha_74'] = (df['close_pct_60D'] - df['close_pct_90D']) * (1 + sector_mean)
+    df['alpha_75'] = (df['close_pct_2D'] - df['close_pct_1D']) * (1 + sector_mean)  # momentum change
+
+    # --- Sentiment momentum (daily change) ---
+    df['alpha_76'] = df['close_pct_2D'] * (1 + mom_ACB.fillna(0))
+    df['alpha_77'] = df['close_pct_2D'] * (1 + mom_BID.fillna(0))
+    df['alpha_78'] = df['close_pct_2D'] * (1 + mom_CTG.fillna(0))
+    df['alpha_79'] = df['close_pct_2D'] * (1 + mom_VCB.fillna(0))
+    df['alpha_80'] = df['close_pct_2D'] * (1 + mom_TCB.fillna(0))
+
+    # --- Relative sentiment (bank vs sector mean) ---
+    df['alpha_81'] = df['close_pct_2D'] * (1 + rel_ACB.fillna(0))
+    df['alpha_82'] = df['close_pct_2D'] * (1 + rel_BID.fillna(0))
+    df['alpha_83'] = df['close_pct_2D'] * (1 + rel_CTG.fillna(0))
+    df['alpha_84'] = df['close_pct_2D'] * (1 + rel_VCB.fillna(0))
+    df['alpha_85'] = df['close_pct_2D'] * (1 + rel_TCB.fillna(0))
+
+    # --- Calendar + sentiment ---
+    df['alpha_86'] = df['2_calendar_rolling_avg_price'] * (1 + sector_mean)
+    df['alpha_87'] = (df['close'] - df['2_calendar_rolling_avg_price']) * (1 + sector_breadth)
+    df['alpha_88'] = (df['close'] / df['2_calendar_rolling_avg_price'] - 1) * (1 + sector_mean)
+
+    # --- Additional diversified signals ---
+    df['alpha_89'] = df['close_pct_2D'] * (1 + sector_mean) * (1 + sector_breadth)
+    df['alpha_90'] = df['close_pct_7D'] * (1 + sector_mean) * (1 - sector_std)
+    df['alpha_91'] = df['volume_pct_1D'] * (1 + sector_mean) * (1 + sector_breadth)
+    df['alpha_92'] = df['close_pct_2D'] * (1 + sector_mean) * (1 + df['polarity_score_ACB'].fillna(0))
+    df['alpha_93'] = df['close_pct_2D'] * (1 + sector_mean) * (1 + df['polarity_score_BID'].fillna(0))
+    df['alpha_94'] = df['close_pct_2D'] * (1 + sector_mean) * (1 + df['polarity_score_CTG'].fillna(0))
+    df['alpha_95'] = df['close_pct_2D'] * (1 + sector_mean) * (1 + df['polarity_score_VCB'].fillna(0))
+    df['alpha_96'] = df['close_pct_2D'] * (1 + sector_mean) * (1 + df['polarity_score_TCB'].fillna(0))
+    df['alpha_97'] = df['close_pct_2D'] * (1 + sector_mean) * (1 + df['polarity_score_HDB'].fillna(0))
+    df['alpha_98'] = df['close_pct_2D'] * (1 + sector_mean) * (1 + df['polarity_score_MBB'].fillna(0))
+    df['alpha_99'] = df['close_pct_2D'] * (1 + sector_mean) * (1 + df['polarity_score_SSB'].fillna(0))
+    df['alpha_100'] = df['close_pct_2D'] * (1 + sector_mean) * (1 + df['polarity_score_EIB'].fillna(0))
+
     return df
 
-
-def apply_alphas_EIB(df):
-    df = df.copy()
-    print("Applying alphas for EIB...")
-    df['alpha_1'] = df['volume_std_30'] * df['close_pct_1D'] * \
-        (df['content_sent_pos_disc'] + df['title_sent_neg_disc'])
-    
-    df['alpha_2'] = df['close_std_5'] * df['avg_price_pct_1D'] * (df['title_sent_pos_disc'] - df['content_sent_neg_disc'])
-    
-    df['alpha_3'] = df['volume_ewm_10'] * df['close_pct_2D'] * (df['content_sent_pos_disc'] + df['content_sent_neg_disc'])
-    
-    df['alpha_4'] = df['avg_price_std_30'] * df['close_pct_1D'] * (df['title_sent_pos_disc'] + df['title_sent_neg_disc'])
-    
-    df['alpha_5'] = df['volume_ewm_20'] * df['close_std_5'] * (df['content_sent_pos_disc'] - df['title_sent_neg_disc'])
-    
-    alpha_cols = [col for col in df.columns if col.startswith('alpha_')]
-    df[alpha_cols] = df[alpha_cols].ffill().fillna(0)
-    print("Alpha application for EIB completed.")
-    return df
-
-
-def apply_alphas_SGB(df):
-    df = df.copy()
-    print("Applying alphas for SGB...")
-    df['alpha_1'] = df['volume_std_30'] * df['close_pct_1D'] * \
-        (df['content_sent_pos_disc'] + df['title_sent_neg_disc'])
-    
-    df['alpha_2'] = df['close_std_5'] * df['avg_price_std_30'] * (df['title_sent_pos_disc'] - df['content_sent_neg_disc'])
-    
-    df['alpha_3'] = df['volume_ewm_10'] * df['close_pct_2D'] * (df['content_sent_pos_disc'] - df['title_sent_neg_disc'])
-    
-    df['alpha_4'] = df['volume_mean_30'] * df['avg_price_pct_1D'] * (df['content_sent_pos_disc'] + df['title_sent_pos_disc'])
-    
-    df['alpha_5'] = df['close_pct_1D'] * df['avg_price_std_5'] * (df['title_sent_pos_disc'] + df['content_sent_neg_disc'])
-
-    alpha_cols = [col for col in df.columns if col.startswith('alpha_')]
-    df[alpha_cols] = df[alpha_cols].ffill().fillna(0)
-    print("Alpha application for SGB completed.")
-    return df
-
-
-def apply_alphas_SHB(df):
-    df = df.copy()
-    print("Applying alphas for SHB...")
-    df['alpha_1'] = df['volume_std_30'] * df['close_pct_1D'] * \
-        (df['content_sent_pos_disc'] + df['title_sent_neg_disc'])
-    df['alpha_2'] = df['avg_price_std_5'] * df['volume_ewm_10'] * \
-        (df['title_sent_pos_disc'] - df['content_sent_neg_disc'])
-    df['alpha_3'] = df['close_std_5'] * df['volume_mean_30'] * (1 + df['content_sent_pos_disc'])
-    df['alpha_4'] = df['close_pct_2D'] * df['volume_ewm_20'] * (1 - df['title_sent_neg_disc'])
-    df['alpha_5'] = df['avg_price_std_30'] * df['volume_std_30'] * \
-        (df['content_sent_pos_disc'] - df['title_sent_neg_disc'])
-        
-    alpha_cols = [col for col in df.columns if col.startswith('alpha_')]
-    df[alpha_cols] = df[alpha_cols].ffill().fillna(0)
-    print("Alpha application for SHB completed.")
-    return df
-
-
-def apply_alphas_TCB(df):
-    df = df.copy()
-    print("Applying alphas for TCB...")
-    df['alpha_1'] = df['close_std_5'] * df['close_pct_1D'] * (df['title_sent_pos_disc'] + df['content_sent_neg_disc'])
-    df['alpha_2'] = df['volume_ewm_10'] * df['avg_price_pct_1D'] * (df['title_sent_pos_disc'] - df['content_sent_neg_disc'])
-    df['alpha_3'] = df['close_pct_2D'] + df['content_sent_pos_disc'] - df['title_sent_neg_disc']
-    df['alpha_4'] = df['volume_std_30'] * df['close_pct_1D'] * df['title_sent_pos_disc']
-    df['alpha_5'] = df['avg_price_std_30'] * df['volume_ewm_20'] * (df['content_sent_pos_disc'] - df['title_sent_neg_disc'])
-
-    alpha_cols = [col for col in df.columns if col.startswith('alpha_')]
-    df[alpha_cols] = df[alpha_cols].ffill().fillna(0)
-    print("Alpha application for TCB completed.")
-    return df
-
-
-def apply_alphas_ACB(df):
-    df = df.copy()
-    print("Applying alphas for ACB...")
-    # Alpha 1: Combines volume standard deviation, close price percentage change, and sentiment polarity
-    df['alpha_1'] = df['volume_std_30'] * df['close_pct_1D'] * (df['content_sent_pos_disc'] + df['title_sent_neg_disc'])
-
-    # Alpha 2: Uses exponential moving average of volume, close price standard deviation, and title sentiment polarity
-    df['alpha_2'] = df['volume_ewm_10'] * df['close_std_5'] * (df['title_sent_pos_disc'] - df['title_sent_neg_disc'])
-
-    # Alpha 3: Combines average price percentage change, volume mean, and content sentiment polarity
-    df['alpha_3'] = df['avg_price_pct_1D'] * df['volume_mean_30'] * (df['content_sent_pos_disc'] - df['content_sent_neg_disc'])
-
-    # Alpha 4: Uses moving average convergence divergence (MACD) of close price, volume standard deviation, and sentiment polarity
-    df['alpha_4'] = (df['close_pct_1D'] - df['close_pct_2D']) * df['volume_std_30'] * (df['content_sent_pos_disc'] + df['title_sent_pos_disc'])
-
-    # Alpha 5: Combines exponential moving average of volume, average price standard deviation, and sentiment polarity
-    df['alpha_5'] = df['volume_ewm_20'] * df['avg_price_std_5'] * (df['content_sent_pos_disc'] - df['title_sent_neg_disc'])
-    
-    alpha_cols = [col for col in df.columns if col.startswith('alpha_')]
-    df[alpha_cols] = df[alpha_cols].ffill().fillna(0)
-    print("Alpha application for ACB completed.")
-    return df
-
-
-def apply_alphas_BID(df):
-    df = df.copy()
-    print("Applying alphas for BID...")
-    
-    df['alpha_1'] = (df['volume_ewm_10'] - df['volume_mean_30']) * df['close_pct_1D'] * (df['content_sent_pos_disc'] + df['title_sent_neg_disc'])
-    df['alpha_2'] = df['close_std_5'] * df['avg_price_pct_1D'] * (1 + df['title_sent_pos_disc'] - df['content_sent_neg_disc'])
-    df['alpha_3'] = (df['close_pct_2D'] - df['close_pct_1D']) * df['volume_std_30'] * df['content_sent_pos_disc']
-    df['alpha_4'] = df['avg_price_std_5'] * df['volume_ewm_20'] * (df['title_sent_pos_disc'] - df['title_sent_neg_disc'])
-    df['alpha_5'] = df['close_pct_1D'] * (df['volume_mean_30'] - df['volume_std_30']) * (df['content_sent_pos_disc'] + df['title_sent_pos_disc'])
-
-    alpha_cols = [col for col in df.columns if col.startswith('alpha_')]
-    df[alpha_cols] = df[alpha_cols].ffill().fillna(0)
-    print("Alpha application for BID completed.")
-    return df
-
-
-def apply_alphas_CTG(df):
-    df = df.copy()
-    print("Applying alphas for CTG...")
-    
-    df['alpha_1'] = df['volume_std_30'] * df['close_pct_1D'] * (df['content_sent_pos_disc'] + df['title_sent_neg_disc'])
-    df['alpha_2'] = df['avg_price_std_5'] * df['volume_ewm_10'] * df['title_sent_pos_disc']
-    df['alpha_3'] = df['close_std_5'] * df['close_pct_2D'] * (df['content_sent_pos_disc'] - df['content_sent_neg_disc'])
-    df['alpha_4'] = df['volume_ewm_20'] * df['avg_price_pct_1D'] * df['title_sent_pos_disc']
-    df['alpha_5'] = df['volume_std_30'] * df['close_pct_1D'] * (df['title_sent_pos_disc'] + df['content_sent_pos_disc'])
-
-    alpha_cols = [col for col in df.columns if col.startswith('alpha_')]
-    df[alpha_cols] = df[alpha_cols].ffill().fillna(0)
-    print("Alpha application for CTG completed.")
-    return df
-
-
-def apply_alphas_HDB(df):
-    df = df.copy()
-    print("Applying alphas for HDB...")
-
-    df['alpha_1'] = df['volume_std_30'] * df['close_pct_1D'] * (df['content_sent_pos_disc'] + df['title_sent_neg_disc'])
-    df['alpha_2'] = df['volume_ewm_10'] * (df['close_std_5'] + df['avg_price_std_5']) * df['title_sent_pos_disc']
-    df['alpha_3'] = (df['close_pct_1D'] + df['close_pct_2D']) * (df['content_sent_pos_disc'] + df['content_sent_neg_disc'])
-    df['alpha_4'] = df['volume_mean_30'] * (df['close_pct_1D'] + df['avg_price_pct_1D']) * df['title_sent_neg_disc']
-    df['alpha_5'] = df['volume_ewm_20'] * (df['close_std_5'] + df['avg_price_std_30']) * (df['content_sent_pos_disc'] + df['title_sent_neg_disc'])
-
-    alpha_cols = [col for col in df.columns if col.startswith('alpha_')]
-    df[alpha_cols] = df[alpha_cols].ffill().fillna(0)
-    print("Alpha application for HDB completed.")
-    return df
-
-
-def apply_alphas_MBB(df):
-    df = df.copy()
-    print("Applying alphas for MBB...")
-    
-    df['alpha_1'] = df['volume_std_30'] * df['close_pct_1D'] * (df['content_sent_pos_disc'] + df['title_sent_neg_disc'])
-    df['alpha_2'] = df['volume_ewm_10'] * df['close_std_5'] * (df['title_sent_pos_disc'] - df['content_sent_neg_disc'])
-    df['alpha_3'] = df['avg_price_std_30'] * df['close_pct_2D'] * (df['content_sent_pos_disc'] + df['title_sent_pos_disc'])
-    df['alpha_4'] = df['volume_ewm_20'] * df['close_pct_1D'] * (df['title_sent_pos_disc'] + df['content_sent_pos_disc'] - df['title_sent_neg_disc'] - df['content_sent_neg_disc'])
-    df['alpha_5'] = df['volume_mean_30'] * df['avg_price_std_5'] * (df['content_sent_pos_disc'] - df['content_sent_neg_disc'])
-
-    alpha_cols = [col for col in df.columns if col.startswith('alpha_')]
-    df[alpha_cols] = df[alpha_cols].ffill().fillna(0)
-    print("Alpha application for MBB completed.")
-    return df
-
-
-def apply_alphas_SSB(df):
-    df = df.copy()
-    print("Applying alphas for SSB...")
-    # Normalize inputs using time-series Z-scores
-    df['close_zscore'] = (df['close'] - df['close'].rolling(window=30).mean()) / df['close'].rolling(window=30).std()
-    df['volume_zscore'] = (df['volume'] - df['volume'].rolling(window=30).mean()) / df['volume'].rolling(window=30).std()
-
-    # Handle missing data or NaNs resulting from rolling windows
-    df.fillna(method='ffill', inplace=True)
-
-    # Define alpha formulas
-    df['alpha_1'] = df['volume_std_30'] * df['close_pct_1D'] * (df['content_sent_pos_disc'] + df['title_sent_neg_disc'])
-    df['alpha_2'] = df['close_zscore'] * (df['title_sent_pos_disc'] - df['title_sent_neg_disc']) + df['close_pct_1D']
-    df['alpha_3'] = df['volume_ewm_10'] * (df['content_sent_pos_disc'] - df['content_sent_neg_disc']) * df['close_pct_1D']
-    df['alpha_4'] = df['avg_price_std_5'] * (df['title_sent_pos_disc'] + df['content_sent_pos_disc']) + df['close_pct_2D']
-    df['alpha_5'] = df['close_std_5'] * (df['content_sent_pos_disc'] + df['title_sent_neg_disc']) - df['close_pct_1D']
-
-    # Drop temporary columns used for normalization
-    df.drop(['close_zscore', 'volume_zscore'], axis=1, inplace=True)
-    
-    alpha_cols = [col for col in df.columns if col.startswith('alpha_')]
-    df[alpha_cols] = df[alpha_cols].ffill().fillna(0)
-    print("Alpha application for SSB completed.")
-    return df
-
-
-def apply_alphas_VCB(df):
-    df['alpha_1'] = df['volume_std_30'] * df['close_pct_1D'] * (df['content_sent_pos_disc'] + df['title_sent_neg_disc'])
-    df['alpha_2'] = df['close_std_5'] * df['avg_price_pct_1D'] * (1 + df['title_sent_pos_disc'] - df['title_sent_neg_disc'])
-    df['alpha_3'] = df['volume_ewm_10'] * df['close_pct_2D'] * (df['content_sent_pos_disc'] - df['content_sent_neg_disc'])
-    df['alpha_4'] = df['avg_price_std_30'] * df['volume_mean_30'] * (df['content_sent_pos_disc'] + df['title_sent_pos_disc'] - df['title_sent_neg_disc'] - df['content_sent_neg_disc'])
-    df['alpha_5'] = df['volume_ewm_20'] * df['close_pct_1D'] * (1 + df['content_sent_pos_disc'] - df['content_sent_neg_disc'])
-    
-    alpha_cols = [col for col in df.columns if col.startswith('alpha_')]
-    df[alpha_cols] = df[alpha_cols].ffill().fillna(0)
-    print("Alpha application for VCB completed.")
-    return df
-
-
-def apply_alphas_LPB(df):
-    df['alpha_1'] = df['volume_std_30'] * df['close_pct_1D'] * (df['content_sent_pos_disc'] + df['title_sent_neg_disc'])
-    df['alpha_2'] = df['close_pct_2D'] + df['title_sent_pos_disc'] * df['avg_price_std_30']
-    df['alpha_3'] = df['volume_ewm_20'] * df['close_std_5'] * (df['content_sent_neg_disc'] - df['title_sent_neg_disc'])
-    df['alpha_4'] = df['close_pct_1D'] + df['content_sent_pos_disc'] * df['avg_price_pct_1D']
-    df['alpha_5'] = df['volume_mean_30'] * df['close_pct_1D'] * (df['content_sent_pos_disc'] - df['title_sent_neg_disc'])
-
-    alpha_cols = [col for col in df.columns if col.startswith('alpha_')]
-    df[alpha_cols] = df[alpha_cols].ffill().fillna(0)
-    print("Alpha application for LPB completed.")
-    return df
-
-
-def apply_alphas_BAB(df):
-    df['alpha_1'] = df['volume_std_30'] * df['close_pct_1D'] * (df['content_sent_pos_disc'] + df['title_sent_neg_disc'])
-    df['alpha_2'] = df['close_std_5'] * df['volume_ewm_10'] * (df['title_sent_pos_disc'] - df['content_sent_neg_disc'])
-    df['alpha_3'] = df['avg_price_std_30'] * df['close_pct_2D'] * (df['content_sent_pos_disc'] - df['title_sent_neg_disc'])
-    df['alpha_4'] = df['volume_ewm_20'] * df['close_pct_1D'] * (df['content_sent_pos_disc'] + df['title_sent_pos_disc'])
-    df['alpha_5'] = df['avg_price_std_5'] * df['volume_mean_30'] * (df['title_sent_pos_disc'] - df['content_sent_neg_disc'])
-
-    alpha_cols = [col for col in df.columns if col.startswith('alpha_')]
-    df[alpha_cols] = df[alpha_cols].ffill().fillna(0)
-    print("Alpha application for BAB completed.")
-    return df
-
-
-def apply_alphas_VPB(df):
-    df['alpha_1'] = df['volume_std_30'] * df['close_pct_1D'] * (df['content_sent_pos_disc'] + df['title_sent_neg_disc'])
-    df['alpha_2'] = df['close_std_5'] * df['volume_ewm_10'] * df['close_pct_2D'] * (1 + df['title_sent_pos_disc'])
-    df['alpha_3'] = df['avg_price_pct_1D'] + df['content_sent_pos_disc'] - df['content_sent_neg_disc']
-    df['alpha_4'] = df['volume_ewm_20'] * df['close_pct_1D'] * (df['content_sent_pos_disc'] - df['content_sent_neg_disc'])
-    df['alpha_5'] = df['close_std_5'] * df['volume_std_30'] * (df['title_sent_pos_disc'] + df['content_sent_pos_disc'])
-
-    alpha_cols = [col for col in df.columns if col.startswith('alpha_')]
-    df[alpha_cols] = df[alpha_cols].ffill().fillna(0)
-    print("Alpha application for VPB completed.")
-    return df
-
-
-def apply_alphas_NAB(df):
-    df['alpha_1'] = df['volume_std_30'] * df['close_pct_1D'] * (df['content_sent_pos_disc'] + df['title_sent_neg_disc'])
-    df['alpha_2'] = df['close_std_5'] * df['volume_ewm_10'] * (df['content_sent_pos_disc'] - df['title_sent_neg_disc'])
-    df['alpha_3'] = df['avg_price_std_30'] * df['close_pct_2D'] + df['content_sent_pos_disc'] - df['title_sent_neg_disc']
-    df['alpha_4'] = df['volume_ewm_20'] * df['avg_price_std_5'] * (df['content_sent_pos_disc'] + df['content_sent_neg_disc'])
-    df['alpha_5'] = df['close_pct_1D'] * df['volume_mean_30'] * df['title_sent_pos_disc'] - df['close_std_5'] * df['volume_std_30'] * df['title_sent_neg_disc']
-
-    alpha_cols = [col for col in df.columns if col.startswith('alpha_')]
-    df[alpha_cols] = df[alpha_cols].ffill().fillna(0)
-    print("Alpha application for NAB completed.")
-    return df
-
-
-def apply_alphas_TPB(df):
-    df['alpha_1'] = df['volume_std_30'] * df['close_pct_1D'] * (df['content_sent_pos_disc'] + df['title_sent_neg_disc'])
-    df['alpha_2'] = df['avg_price_std_30'] * df['volume_mean_30'] * df['title_sent_pos_disc']
-    df['alpha_3'] = df['close_std_5'] * df['volume_ewm_20'] * (df['content_sent_pos_disc'] - df['content_sent_neg_disc'])
-    df['alpha_4'] = df['close_pct_2D'] * df['volume_ewm_10'] * (df['title_sent_pos_disc'] + df['content_sent_pos_disc'])
-    df['alpha_5'] = df['avg_price_std_5'] * df['volume_std_30'] * (df['content_sent_pos_disc'] - df['title_sent_neg_disc'])
-
-    alpha_cols = [col for col in df.columns if col.startswith('alpha_')]
-    df[alpha_cols] = df[alpha_cols].ffill().fillna(0)
-    print("Alpha application for TPB completed.")
-    return df
-
-
-def apply_alphas_BVB(df):
-    df['alpha_1'] = df['volume_std_30'] * df['close_pct_1D'] * (df['content_sent_pos_disc'] + df['title_sent_neg_disc'])
-    df['alpha_2'] = df['close_std_5'] * df['volume_ewm_10'] * (df['title_sent_pos_disc'] - df['content_sent_neg_disc'])
-    df['alpha_3'] = df['avg_price_std_30'] * df['close_pct_2D'] + df['content_sent_pos_disc'] * df['volume_ewm_20']
-    df['alpha_4'] = df['volume_mean_30'] * df['close_pct_1D'] * (df['title_sent_pos_disc'] + df['content_sent_neg_disc'])
-    df['alpha_5'] = df['avg_price_std_5'] * df['volume_std_30'] + df['title_sent_neg_disc'] * df['close_std_5']
-    
-    alpha_cols = [col for col in df.columns if col.startswith('alpha_')]
-    df[alpha_cols] = df[alpha_cols].ffill().fillna(0)
-    print("Alpha application for BVB completed.")
-    return df
-
-
-def apply_alphas_STB(df):
-    df['alpha_1'] = df['volume_std_30'] * df['close_pct_1D'] * (df['content_sent_pos_disc'] + df['title_sent_neg_disc'])
-    df['alpha_2'] = df['avg_price_std_30'] * df['close_pct_2D'] * (df['title_sent_pos_disc'] - df['content_sent_neg_disc'])
-    df['alpha_3'] = df['volume_ewm_10'] * df['close_std_5'] * (df['content_sent_pos_disc'] + df['content_sent_neg_disc'])
-    df['alpha_4'] = df['volume_mean_30'] * df['close_pct_1D'] * (df['title_sent_pos_disc'] + df['title_sent_neg_disc'])
-    df['alpha_5'] = df['avg_price_std_5'] * df['close_pct_2D'] * (df['content_sent_pos_disc'] - df['title_sent_neg_disc'])
-    
-    alpha_cols = [col for col in df.columns if col.startswith('alpha_')]
-    df[alpha_cols] = df[alpha_cols].ffill().fillna(0)
-    print("Alpha application for STB completed.")
-    return df
-
-
-def apply_alphas_PGB(df):
-    df['alpha_1'] = df['volume_std_30'] * df['close_pct_1D'] * (df['content_sent_pos_disc'] + df['title_sent_neg_disc'])
-    df['alpha_2'] = df['volume_ewm_10'] * df['close_pct_2D'] + (df['content_sent_pos_disc'] - df['content_sent_neg_disc'])
-    df['alpha_3'] = df['close_std_5'] * np.where(df['title_sent_pos_disc'] == 1, df['close_pct_1D'], 0)
-    df['alpha_4'] = df['avg_price_std_30'] * np.where(df['content_sent_pos_disc'] > 0, df['close_pct_1D'], df['close_pct_2D'])
-    df['alpha_5'] = df['volume_ewm_20'] * (df['content_sent_pos_disc'] + df['title_sent_neg_disc']) + df['avg_price_pct_1D']
-    
-    alpha_cols = [col for col in df.columns if col.startswith('alpha_')]
-    df[alpha_cols] = df[alpha_cols].ffill().fillna(0)
-    print("Alpha application for PGB completed.")
-    return df
-
-
-def apply_alphas_VIB(df):
-    df['volume_mean_30'] = df['volume_mean_30'].fillna(df['volume_mean_30'].mean())
-    df['volume_std_30'] = df['volume_std_30'].fillna(df['volume_std_30'].mean())
-    df['close_std_5'] = df['close_std_5'].fillna(df['close_std_5'].mean())
-
-    # Define alpha formulas
-    df['alpha_1'] = df['volume_std_30'] * df['close_pct_1D'] * (df['content_sent_pos_disc'] + df['title_sent_neg_disc'])
-    df['alpha_2'] = df['close_std_5'] * df['volume_ewm_10'] * (1 + df['content_sent_pos_disc'] - df['content_sent_neg_disc'])
-    df['alpha_3'] = df['avg_price_std_30'] * df['close_pct_2D'] * (df['title_sent_pos_disc'] - df['title_sent_neg_disc'])
-    df['alpha_4'] = df['volume_ewm_20'] * df['close_pct_1D'] * (1 + df['content_sent_pos_disc'] - df['title_sent_neg_disc'])
-    df['alpha_5'] = df['avg_price_std_5'] * df['volume_mean_30'] * (df['content_sent_pos_disc'] - df['content_sent_neg_disc'])
-    
-    alpha_cols = [col for col in df.columns if col.startswith('alpha_')]
-    df[alpha_cols] = df[alpha_cols].ffill().fillna(0)
-    print("Alpha application for VIB completed.")
-    return df
-
-
-def apply_alphas_KLB(df):
-    df['alpha_1'] = df['volume_std_30'] * df['close_pct_1D'] * (df['content_sent_pos_disc'] + df['title_sent_neg_disc'])
-    df['alpha_2'] = df['close_std_5'] * df['avg_price_std_5'] * (df['content_sent_pos_disc'] - df['content_sent_neg_disc'])
-    df['alpha_3'] = df['volume_ewm_10'] * df['close_pct_2D'] * (df['title_sent_pos_disc'] - df['title_sent_neg_disc'])
-    df['alpha_4'] = df['volume_mean_30'] * df['avg_price_std_30'] * (df['content_sent_pos_disc'] + df['title_sent_pos_disc'])
-    df['alpha_5'] = df['close_pct_1D'] * df['volume_ewm_20'] * (df['content_sent_pos_disc'] + df['content_sent_neg_disc'])
-
-    alpha_cols = [col for col in df.columns if col.startswith('alpha_')]
-    df[alpha_cols] = df[alpha_cols].ffill().fillna(0)
-    print("Alpha application for KLB completed.")
-    return df
-
-
-def apply_alphas_OCB(df):
-    df['alpha_1'] = df['volume_std_30'] * df['close_pct_1D'] * (df['content_sent_pos_disc'] + df['title_sent_neg_disc'])
-    df['alpha_2'] = df['avg_price_std_5'] * (df['close_pct_1D'] + df['close_pct_2D']) * (df['title_sent_pos_disc'] + 1)
-    df['alpha_3'] = df['volume_ewm_10'] * df['close_pct_1D'] * (1 + df['content_sent_neg_disc'] + df['content_sent_pos_disc'])
-    df['alpha_4'] = df['close_std_5'] * (df['volume_mean_30'] / df['volume_ewm_20']) * (df['content_sent_pos_disc'] - df['content_sent_neg_disc'])
-    df['alpha_5'] = df['avg_price_pct_1D'] * (df['volume_ewm_20'] - df['volume_mean_30']) * (df['title_sent_pos_disc'] - df['title_sent_neg_disc'])
-    
-    alpha_cols = [col for col in df.columns if col.startswith('alpha_')]
-    df[alpha_cols] = df[alpha_cols].ffill().fillna(0)
-    print("Alpha application for OCB completed.")
-    return df
-
-
-def apply_alphas_MSB(df):
-    # Calculate alpha_1: Volatility-scaled momentum signal with directional sentiment filtering
-    df['alpha_1'] = df['volume_std_30'] * df['close_pct_1D'] * (df['content_sent_pos_disc'] + df['title_sent_neg_disc'])
-
-    # Calculate alpha_2: Sentiment-conditional EWMA volume signal
-    df['alpha_2'] = df['volume_ewm_10'] * (df['content_sent_pos_disc'] - df['content_sent_neg_disc'])
-
-    # Calculate alpha_3: Average price percentage shift with title sentiment adjustment
-    df['alpha_3'] = df['avg_price_pct_1D'] + df['title_sent_pos_disc'] - df['title_sent_neg_disc']
-
-    # Calculate alpha_4: Close price percentage change with volume-weighted sentiment polarity
-    df['alpha_4'] = df['close_pct_1D'] * (df['content_sent_pos_disc'] + df['title_sent_pos_disc'] - df['content_sent_neg_disc'] - df['title_sent_neg_disc']) * df['volume_mean_30']
-
-    # Calculate alpha_5: Standard deviation of close price with sentiment-driven volume scaling
-    df['alpha_5'] = df['close_std_5'] * df['volume_ewm_20'] * (1 + df['content_sent_pos_disc'] - df['content_sent_neg_disc'])
-    
-    alpha_cols = [col for col in df.columns if col.startswith('alpha_')]
-    df[alpha_cols] = df[alpha_cols].ffill().fillna(0)
-    print("Alpha application for MSB completed.")
-    return df
-
-
-def apply_alphas_VBB(df):
-    df['alpha_1'] = df['volume_std_30'] * df['close_pct_1D'] * (df['content_sent_pos_disc'] + df['title_sent_neg_disc'])
-    df['alpha_2'] = df['volume_ewm_10'] * np.sign(df['close_pct_1D']) * df['title_sent_pos_disc']
-    df['alpha_3'] = df['close_std_5'] * df['avg_price_pct_1D'] * (df['content_sent_pos_disc'] - df['content_sent_neg_disc'])
-    df['alpha_4'] = df['volume_mean_30'] * np.sign(df['close_pct_2D']) * (df['title_sent_pos_disc'] + df['title_sent_neg_disc'])
-    df['alpha_5'] = df['avg_price_std_30'] * df['close_pct_1D'] * (df['content_sent_pos_disc'] + df['content_sent_neg_disc'])
-    
-    alpha_cols = [col for col in df.columns if col.startswith('alpha_')]
-    df[alpha_cols] = df[alpha_cols].ffill().fillna(0)
-    print("Alpha application for VBB completed.")
-    return df
-
-
-ALPHA_FUNCTIONS = {
-    'ABB': apply_alphas_ABB,
-    'EIB': apply_alphas_EIB,
-    'SGB': apply_alphas_SGB,
-    'SHB': apply_alphas_SHB,
-    'TCB': apply_alphas_TCB,
-    "VCB": apply_alphas_VCB,
-    # Add more mappings for other tickers as needed
-    'ACB': apply_alphas_ACB,
-    'BID': apply_alphas_BID,
-    'CTG': apply_alphas_CTG,
-    'HDB': apply_alphas_HDB,
-    'MBB': apply_alphas_MBB,
-    'SSB': apply_alphas_SSB,
-    "LPB": apply_alphas_LPB,
-    "BAB": apply_alphas_BAB,
-    "VPB": apply_alphas_VPB,
-    "NAB": apply_alphas_NAB,
-    "TPB": apply_alphas_TPB,
-    "BVB": apply_alphas_BVB,
-    "STB": apply_alphas_STB,
-    "PGB": apply_alphas_PGB,
-    "VIB": apply_alphas_VIB,
-    "KLB": apply_alphas_KLB,
-    "OCB": apply_alphas_OCB,
-    "MSB": apply_alphas_MSB,
-    "VBB": apply_alphas_VBB,
+TICKER_DICT = {
+    "ACB": "Asia Commercial Bank",
+    "BID": "Bank for Investment and Development of Vietnam",
+    "CTG": "VietinBank",
+    "HDB": "Ho Chi Minh City Development Bank",
+    "MBB": "Military Bank",
+    "SSB": "Southeast Asia Commercial Bank",
+    "VCB": "Vietcombank",
+    "TCB": "Techcombank",
+    "EIB": "Eximbank",
+    "SHB": "Saigon - Hanoi Bank",
+    "ABB": "An Binh Bank",
+    "SGB": "Saigonbank", 
+    "LPB": "Loc Phat Bank",
+    "BAB": "Bac A Bank",
+    "VPB": "Vietnam Prosperity Bank",
+    "NAB": "Nam A Bank",
+    "TPB": "Tien Phong Bank",
+    "BVB": "Ban Viet Bank",
+    "STB": "Sacombank",
+    "PGB": "Prosperity and Growth Bank",
+    "VIB": "Vietnam International Bank",
+    "NCB": "National Citizen Bank",
+    "KLB": "Kien Long Bank",
+    "OCB":"Orient Commercial Bank",
+    "MSB": "Vietnam Maritime Bank",
+    "VBB": "VietBank"
 }
 
-
 def apply_alphas_company(df, ticker):
-    if ticker in ALPHA_FUNCTIONS:
-        return ALPHA_FUNCTIONS[ticker](df)
-    else:
-        print(f"No alpha function defined for {ticker}. Returning original DataFrame.")
-        return df
+    if ticker not in TICKER_DICT:
+        raise ValueError(f"Ticker {ticker} not found in TICKER_DICT.")
+    df = apply_alphas(df)
+    alpha_cols = [col for col in df.columns if col.startswith('alpha_')]
+    df[alpha_cols] = df[alpha_cols].ffill().fillna(0)
+    return df
