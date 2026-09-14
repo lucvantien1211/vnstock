@@ -113,9 +113,6 @@ def merge_sentiment(ticker_dict, decay_days=1.0):
 def main():
     sentiment = merge_sentiment(TICKER_DICT, decay_days=1.0)
     sentiment = sentiment.fillna(0)
-    print(sentiment.columns.to_list())
-    drop_col = ['polarity_score_', 'polarity_score_<ticker>', 'polarity_score_SH B', 'polarity_score_unknown']
-    sentiment = sentiment.drop(columns=[col for col in drop_col if col in sentiment.columns])
     print(sentiment)
     OUTPUT_PATH.mkdir(parents=True, exist_ok=True)
     output_path = OUTPUT_PATH / "polarity_score.csv"
