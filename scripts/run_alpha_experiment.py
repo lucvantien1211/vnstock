@@ -21,6 +21,7 @@ from sklearn.model_selection import PredefinedSplit
 from sklearn.metrics import (
     mean_absolute_error, mean_squared_error, r2_score, mean_absolute_percentage_error
 )
+# from sktime.performance_metrics.forecasting import mean_absolute_percentage_error
 from sklearn.preprocessing import QuantileTransformer, StandardScaler
 from sklearn.compose import ColumnTransformer
 
@@ -28,15 +29,15 @@ from sklearn.compose import ColumnTransformer
 PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), os.pardir))
 sys.path.insert(0, PROJECT_ROOT)
 
-from modules.apply_alphas_v18 import apply_alphas_company
+from modules.apply_alphas_v19 import apply_alphas_company
 from modules.utils import load_yaml
 from modules.filter_relevant_features import calc_iv_return_rel_features
 
 
 SENTIMENT_DATA_DIR = Path(PROJECT_ROOT) / "stock_data" / "processed" / "sentiment_gen_merge_v1"
-DEFAULT_OUTPUT_DIR = Path(PROJECT_ROOT) / "experiment" / "LLM_generated_alphas" / "results_v36_polarity_score"
+DEFAULT_OUTPUT_DIR = Path(PROJECT_ROOT) / "experiment" / "LLM_generated_alphas" / "results_v38_polarity_score"
 DEFAULT_OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-ALPHA_USE = Path(PROJECT_ROOT) / "experiment" / "LLM_generated_alphas" / "results_v36_polarity_score" / "alphas_importance.csv"
+ALPHA_USE = Path(PROJECT_ROOT) / "experiment" / "LLM_generated_alphas" / "results_v38_polarity_score" / "alphas_importance.csv"
 TICKER = [
     "ACB", "BID", "CTG", "HDB", "MBB", "SSB", "VCB", "TCB",
     "EIB", "SHB", "ABB", "SGB", "LPB", "BAB", "VPB", "NAB",
@@ -385,7 +386,8 @@ def evaluate_model(model, X_test, y_test):
         "mse": mse,
         "rmse": np.sqrt(mse),
         "r2": r2_score(y_test, y_pred),
-        "mape": mean_absolute_percentage_error(y_test, y_pred)
+        "mape": mean_absolute_percentage_error(y_test, y_pred),
+        "smape": np.mean(2 * np.abs(y_pred - y_test) / (np.abs(y_pred) + np.abs(y_test))),
     }
     return metrics, y_pred
 
@@ -574,6 +576,7 @@ def run_single_scenario(
         "rmse": metrics["rmse"],
         "r2": metrics["r2"],
         "mape": metrics["mape"],
+        "smape": metrics["smape"],
         "best_params": best_params,
         "regression_plot": str(regression_plot_path),
         "feature_importance_plot": str(fi_path),
@@ -605,6 +608,7 @@ def save_text_report(all_results: list[dict], output_dir: Path):
             lines.append(f"  MSE: {r['mse']:.6f}")
             lines.append(f"  RMSE: {r['rmse']:.6f}")
             lines.append(f"  R2: {r['r2']:.4f}")
+            lines.append(f"  SMAPE: {r['smape']:.6f}")
             lines.append(f"  Regression plot: {r['regression_plot']}")
             lines.append(f"  FI plot: {r['feature_importance_plot']}")
             lines.append(f"  Best params: {r['best_params']}")
@@ -752,7 +756,7 @@ def run_experiment_for_tickers(tickers: list[str], output_dir: Path):
 
     # Save csv
     summary_df = pd.DataFrame(all_results)
-    summary_csv = output_dir / "alpha_experiment_summary_v36.csv"
+    summary_csv = output_dir / "alpha_experiment_summary_v38.csv"
     summary_df.to_csv(summary_csv, index=False)
 
     # Save txt

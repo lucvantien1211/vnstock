@@ -10,9 +10,10 @@ from langchain_openai import ChatOpenAI
 
 ROOT = Path(__file__).resolve().parent.parent
 ENV_PATH = ROOT / "experiment" / "LLM_generated_alphas" / ".env"
-alphas_list = (ROOT / "experiment" / "LLM_generated_alphas" / "alphas_100_v6"/ "full_alphas.txt")
-alphas_importance = ROOT / "experiment" / "LLM_generated_alphas" / "results_v36_polarity_score" / "alphas_importance.csv"
-explain_alpha_output = ROOT / "experiment" / "LLM_generated_alphas" / "results_v36_polarity_score" / "explain_alpha_output.csv"
+alphas_list = (ROOT / "experiment" / "LLM_generated_alphas" / "alphas_100_v12"/ "full_alphas.txt")
+thinking = (ROOT / "experiment" / "LLM_generated_alphas" / "alphas_100_v12"/ "thinking.txt")
+alphas_importance = ROOT / "experiment" / "LLM_generated_alphas" / "results_v37_polarity_score" / "alphas_importance.csv"
+explain_alpha_output = ROOT / "experiment" / "LLM_generated_alphas" / "results_v37_polarity_score" / "explain_alpha_output.csv"
 
 load_dotenv(ENV_PATH)
 
@@ -53,10 +54,12 @@ def _extract_alpha_formulas(path: Path) -> dict[str, str]:
                             formulas[alpha_name] = formula.strip()
     return formulas
 
-
 def explain_alpha() -> None:
     formulas = _extract_alpha_formulas(alphas_list)
     alphas_using = pd.read_csv(alphas_importance)
+    cot = thinking.read_text(encoding="utf-8")
+    source = alphas_list.read_text(encoding="utf-8")
+    explain_alpha_output.parent.mkdir(parents=True, exist_ok=True)
     client = ChatOpenAI(
         api_key=os.environ["FPT_KEY"],
         base_url=os.environ["BASE_URL"],
@@ -78,12 +81,14 @@ def explain_alpha() -> None:
             formula = formulas.get(alpha_name)
 
             prompt = (
-                "Explain the financial hypothesis behind the following formulaic "
-                f"alpha selected for ticker {ticker}. Be concise and explain the "
-                "expected signal direction and the role of each component.\n\n"
-                f"{formula}"
+                f"Explain the financial hypothesis behind {alpha_name}, selected for "
+                f"ticker {ticker}. Be concise and explain the expected signal direction "
+                "and the role of each component. Use the source code to resolve "
+                "intermediate variables; distinguish hypotheses from established results.\n\n"
+                f"Formula:\n{formula}\n\n"
+                f"Source code:\n{source}\n\n"
+                f"Research notes:\n{cot}"
             )
-            print(f"Explaination for ticker {ticker}, alpha {alpha_name}: {prompt}")
             response = client.invoke(prompt)
             print(
                 f"Ticker: {ticker}, Alpha: {alpha_name}, "

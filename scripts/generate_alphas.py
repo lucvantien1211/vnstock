@@ -20,7 +20,7 @@ dotenv.load_dotenv(ENV_PATH)
 SENTIMENT_DATA_DIR = ROOT / "stock_data/processed/sentiment_data"
 SENTIMENT_DATA_DIR.mkdir(parents=True, exist_ok=True)
 DATA_PATH = Path(PROJECT_ROOT) / "stock_data" / "processed" / "labeled_data_multiperiod_T2.parquet"
-ALPHAS_DIR = ROOT / "experiment/LLM_generated_alphas/alphas_100_v11"
+ALPHAS_DIR = ROOT / "experiment/LLM_generated_alphas/alphas_100_v13"
 ALPHAS_DIR.mkdir(parents=True, exist_ok=True)
 TICKER_DICT = {
     "ACB": "Asia Commercial Bank",
@@ -214,77 +214,92 @@ def generate_alphas_company():
     # (Explanation: This alpha acts as a volatility-scaled momentum signal that only triggers directionally when there is strong positive content (1) or negative title (-1). If sentiment is neutral/absent (0), the alpha safely outputs 0, neutralizing the signal).
     # """
     prompt = f"""
-    Objective: Generate formulaic alpha signals for 25 Vietnamese bank stocks. The same formula will be applied independently to each ticker’s dataframe. At runtime, df contains exactly one target ticker, is sorted ascending by time, and includes its regular unsuffixed features such as close_pct_1D together with the cross-bank sentiment columns listed below. Each alpha is computed after market close on day (t), using only information available by that time. The prediction target is whether adjusted return_T1_to_T2 is at least 1%. Negative shifts, centered windows, backward fills, and full-sample ranks are prohibited.
-    A single pandas.DataFrame {features_json} with features organized by economic and statistical meaning:
-    - raw_stock: Current OHLCV and average price information.
-    - stock_ewm: Exponentially weighted moving averages representing smoothed short-, medium-, and long-term stock trends.
-    - stock_momentum: Percentage changes over different historical horizons.
-    - technical_indicator: Technical indicators such as RSI and overnight price movement.
-    - price_statistics: Rolling mean and volatility of stock prices.
-    - price_statistical_ratio: Relationships between short-term and long-term price regimes.
-    - volume_statistics: Rolling statistics describing trading activity and liquidity.
-    - volume_statistical_ratio: Relationships between short-term and long-term volume regimes.
-    - avg_price_statistics: Rolling statistical behavior of average traded price.
-    - avg_price_statistical_ratio: Comparison between short-term and long-term average-price regimes.
-    - market_vn30_raw: Current VN30 market information.
-    - market_vn30_ewm: Smoothed VN30 market trends.
-    - market_vn30_momentum: VN30 percentage-change / market momentum signals.
-    - market_vn30_technical: Technical indicators derived from VN30.
-    - macro_gold_raw: Current gold market information.
-    - macro_gold_momentum:Historical gold-price changes.
-    - fundamental_level: Current company fundamentals, profitability, leverage, valuation, size, and per-share metrics.
-    - fundamental_momentum: Changes in company fundamentals over 1Q, 2Q, and 4Q.
-    - calendar: Calendar-derived historical signals.
-  
-    - Sentiment features: {polarity_score_json}
-      Each polarity_score_<TICKER> column is the daily mean news polarity of that bank, calculated from both article titles and contents. Values are continuous and normally range from -1 to 1: positive values indicate positive sentiment, negative values indicate negative sentiment, values near zero indicate neutral or mixed sentiment, and NaN means that no news was mapped to that trading day. These columns provide both company-specific sentiment and the contemporaneous sentiment regime across the banking sector.
-    
-    Requirements:
-    1. Alpha Formulation: Propose 100 formulaic alphas combining the regular features with the continuous polarity features. Across the complete set of alphas, use all sentiment columns listed above, including individual-bank signals and causal cross-bank aggregates such as the sector mean, dispersion, breadth, relative sentiment, and sentiment momentum. Do not place a polarity feature in a denominator because it can be zero. Do not infer the current ticker from future data.
-    2. Feature Engineering: Specify methods to normalize inputs (e.g., expanding or rolling time-series Z-scores and causal ranks) and handle missing data or NaNs resulting from rolling windows. Treat a missing polarity value as no-news/neutral with fillna(0), unless a causal missing-news indicator is explicitly used.
-    3. Assume the dataframe is named df, write the alpha formulas in python code and use the format df['alpha_1'] = ... All alphas should be written in a SINGLE ````python ... ``` block.
-    4. Provide a brief explanation for each alpha OUTSIDE the code block, describing the intuition behind how it combines the features to capture potential predictive signals for stock price movements.
+    Data Environment: Pandas DataFrame
+    Prediction Universe:
+    25 Vietnamese bank stocks.
+    At runtime, the dataframe df contains exactly one target ticker, is sorted in ascending order by time, and includes the regular unsuffixed features of that ticker, such as close_pct_1D, together with the cross-bank sentiment columns described below. The same alpha formula will be applied independently to each ticker's dataframe.
+    Feature schema: A single pandas.DataFrame {features_json} with features organized by economic and statistical meaning:
+        - raw_stock: Current OHLCV and average price information.
+        - stock_ewm: Exponentially weighted moving averages representing smoothed short-, medium-, and long-term stock trends.
+        - stock_momentum: Percentage changes over different historical horizons.
+        - technical_indicator: Technical indicators such as RSI and overnight price movement.
+        - price_statistics: Rolling mean and volatility of stock prices.
+        - price_statistical_ratio: Relationships between short-term and long-term price regimes.
+        - volume_statistics: Rolling statistics describing trading activity and liquidity.
+        - volume_statistical_ratio: Relationships between short-term and long-term volume regimes.
+        - avg_price_statistics: Rolling statistical behavior of average traded price.
+        - avg_price_statistical_ratio: Comparison between short-term and long-term average-price regimes.
+        - market_vn30_raw: Current VN30 market information.
+        - market_vn30_ewm: Smoothed VN30 market trends.
+        - market_vn30_momentum: VN30 percentage-change / market momentum signals.
+        - market_vn30_technical: Technical indicators derived from VN30.
+        - macro_gold_raw: Current gold market information.
+        - macro_gold_momentum:Historical gold-price changes.
+        - fundamental_level: Current company fundamentals, profitability, leverage, valuation, size, and per-share metrics.
+        - fundamental_momentum: Changes in company fundamentals over 1Q, 2Q, and 4Q.
+        - calendar: Calendar-derived historical signals.
+    Sentiment features: {polarity_score_json}
+    Each polarity_score_<TICKER> column is the daily mean news polarity of that bank, calculated from both article titles and contents. Values are continuous and normally range from -1 to 1: positive values indicate positive sentiment, negative values indicate negative sentiment, values near zero indicate neutral or mixed sentiment, and NaN means that no news was mapped to that trading day. These columns provide both company-specific sentiment and the contemporaneous sentiment regime across the banking sector.
+    Instructions: 
+    - Across the complete set of alphas, use all sentiment columns listed in {polarity_score_json}, including individual-bank sentiment signals and causal cross-bank sentiment constructions such as sector mean, dispersion, breadth, relative sentiment, peer sentiment, and sentiment momentum. Do not place a polarity feature in a denominator because it can be zero. Do not infer the current ticker from future data.
+    - First, generate a set of distinct and testable market hypotheses using only the information represented by the provided features and sentiment columns.
+    - For each hypothesis: define the economic or behavioral mechanism, identify the specific available features that represent that mechanism, and translate the hypothesis into one or more causal alpha formulas.
+    - Generate exactly 100 alphas in total. Every alpha must be directly traceable to a stated hypothesis and use only columns explicitly provided in {features_json} and {polarity_score_json}.
+    - Each alpha must combine at least one regular feature with at least one sentiment-related signal and use only information available on or before day t. Do not invent features or use negative shifts, centered windows, backward filling, full-sample ranks or normalization, target information, or any future data.
+    - Prefer economically distinct hypotheses and interactions rather than generating minor variations of the same hypothesis.
+    Output Format:
+    Please provide a detailed chain-of-thought reasoning process. Assume the dataframe is named df. Write all formulas in a SINGLE Python code block using:
+    df['alpha_1'] = ...
+    through
+    df['alpha_100'] = ...
+    After the code block, briefly map each alpha to its corresponding hypothesis and explain the intuition behind the formula.
     Example Alpha: df['alpha_1'] = df['close_pct_2D'] * (1 + df['polarity_score_ABB'].fillna(0)) * (1 + (df['polarity_score_BID'].fillna(0) + df['polarity_score_CTG'].fillna(0)) / 2)
     (Explanation: This alpha combines two-day price momentum with ABB-specific news polarity and a small peer-sentiment confirmation signal. Missing news is treated as neutral, so the corresponding multiplier remains 1.)
     """
     MODEL_NAME = os.getenv("MODEL")
 
-    client = ChatOpenAI(
-        api_key=os.getenv("FPT_KEY"),
-        base_url=os.getenv("BASE_URL"),
-        model=MODEL_NAME,
-        temperature=0.6,
-        reasoning_effort="high",
-        extra_body={
-            "thinking": {
-                "type": "enabled"
-            }
-        },
-    )
-    chat_completion = client.invoke(prompt)
-    cot = (
-        chat_completion.additional_kwargs.get("reasoning_content")
-        or chat_completion.additional_kwargs.get("reasoning")
-        or chat_completion.response_metadata.get("reasoning_content")
-    )
-    response = chat_completion.content
+    # client = ChatOpenAI(
+    #     api_key=os.getenv("FPT_KEY"),
+    #     base_url=os.getenv("BASE_URL"),
+    #     model=MODEL_NAME,
+    #     temperature=0.6,
+    #     reasoning_effort="high",
+    #     extra_body={
+    #         "thinking": {
+    #             "type": "enabled"
+    #         }
+    #     },
+    # )
+    # chat_completion = client.invoke(prompt)
+    client = OpenAI(api_key=os.getenv("FPT_KEY"),base_url=os.getenv("BASE_URL"))
+    chat_completion = client.chat.completions.create(
+                model=MODEL_NAME,
+                messages=[
+                    {
+                        "role": "system",
+                        "content": "You are a quantitative finance and data science expert. Below, you are provided with a structured feature schema for Vietnamese bank stocks and an alpha-generation objective. Your task is to understand the available features, their economic and statistical meanings, the temporal constraints of the prediction problem, and generate valid causal formulaic alpha signals."
+                    },
+                    {
+                        "role": "user", 
+                        "content": prompt
+                        }
+                    ],
+                reasoning_effort="high",
+                extra_body={
+                    "thinking": {
+                        "type": "enabled"
+                    }
+                }
+            )
+    response = chat_completion.choices[0].message.content
+    cot = chat_completion.choices[0].message.reasoning_content
+    # response = chat_completion.content
     cot_path = ALPHAS_DIR / f"thinking.txt"
     if not cot_path.parent.exists():
         cot_path.parent.mkdir(parents=True, exist_ok=True)
     with open(cot_path, "w") as f:
         f.write(cot)
     print(cot)
-    # print("Sending to Groq...")
-    # client = Groq(api_key=os.getenv("GROQ_API_KEY"))
-    # chat_completion = client.chat.completions.create(
-    #     messages=[
-    #         {
-    #             "role": "user", "content": prompt,
-    #         }
-    #     ],
-    #     model="llama-3.3-70b-versatile",
-    # )
-    # response = chat_completion.choices[0].message.content
     
     # Save response to txt file
     output_path = ALPHAS_DIR / f"full_alphas.txt"
