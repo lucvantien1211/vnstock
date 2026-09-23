@@ -22,8 +22,9 @@ from sklearn.metrics import (
     mean_absolute_error, mean_squared_error, r2_score, mean_absolute_percentage_error
 )
 # from sktime.performance_metrics.forecasting import mean_absolute_percentage_error
-from sklearn.preprocessing import QuantileTransformer, StandardScaler
+from sklearn.preprocessing import QuantileTransformer, StandardScaler, MinMaxScaler
 from sklearn.compose import ColumnTransformer
+from statsmodels.tsa.stattools import adfuller
 
 
 PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), os.pardir))
@@ -35,13 +36,13 @@ from modules.filter_relevant_features import calc_iv_return_rel_features
 
 
 SENTIMENT_DATA_DIR = Path(PROJECT_ROOT) / "stock_data" / "processed" / "sentiment_gen_merge_v1"
-DEFAULT_OUTPUT_DIR = Path(PROJECT_ROOT) / "experiment" / "LLM_generated_alphas" / "results_v40_polarity_score"
+DEFAULT_OUTPUT_DIR = Path(PROJECT_ROOT) / "experiment" / "LLM_generated_alphas" / "results_v45_polarity_score"
 DEFAULT_OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-ALPHA_USE = Path(PROJECT_ROOT) / "experiment" / "LLM_generated_alphas" / "results_v40_polarity_score" / "alphas_importance.csv"
-from generate_alphas import fundamental_cols, classify_feature
+ALPHA_USE = Path(PROJECT_ROOT) / "experiment" / "LLM_generated_alphas" / "results_v45_polarity_score" / "alphas_importance.csv"
+# from generate_alphas import fundamental_cols, classify_feature
 TICKER = [
     "ACB", "BID", "CTG", "HDB", "MBB", "SSB", "VCB", "TCB",
-    "EIB", "SHB", "ABB", "SGB", "LPB", "BAB", "VPB", "NAB",
+    "EIB", "SHB", "ABB", "SGB", "LPB", "BAB", "VPB", "NAB", "NCB",
     "TPB", "BVB", "STB", "PGB", "VIB", "KLB", "OCB", "MSB", "VBB",
 ]
 
@@ -254,7 +255,7 @@ def select_features(
         base_cols['ticker_col'],
         base_cols['date_col'],
         base_cols['label_col'],
-    ] + return_cols + base_cols.get('other_base_cols', []) \
+    ] + base_cols.get('other_base_cols', []) \
         + gt_30_features
     
     # if use_sentiment:
@@ -273,8 +274,8 @@ def select_features(
 
     # selected_cols = list(dict.fromkeys(selected_cols))
     
-    print(f"Dropping columns: {cols_to_drop}")
-    X_train_iv = df.drop(columns=cols_to_drop)
+    # print(f"Dropping columns: {cols_to_drop}")
+    X_train_iv = df.drop(columns=list(dict.fromkeys(cols_to_drop + return_cols)), errors="ignore")
     print(f"Number of original features: {len(X_train_iv.columns)}")
     y_train_iv = df["label"]
 
@@ -376,6 +377,7 @@ def hyperparameter_tuning(hyper_tuning_params, model_params, X_train, y_train, X
 
 def train_final_model(model_params, best_params, X_train, y_train, X_val, y_val):
     model = lgb.LGBMRegressor(**model_params["base_model_args"],**best_params,)
+    # model =  lgb.LGBMRegressor()
     model.fit(
         X_train,
         y_train,
@@ -387,29 +389,33 @@ def train_final_model(model_params, best_params, X_train, y_train, X_val, y_val)
     return model
 
 
-def evaluate_model(model, X_test, y_test):
-    y_pred = model.predict(X_test)
-    mse = mean_squared_error(y_test, y_pred)
+def evaluate_model(model, X, y_return, curr_close):
+    pred = np.asarray(model.predict(X), dtype=float).reshape(-1)
+    curr_close = np.asarray(curr_close, dtype=float).reshape(-1)
+    y_return = np.asarray(y_return, dtype=float).reshape(-1)
+    actual_close = curr_close * (1.0 + y_return)
+    pred_close = curr_close * (1.0 + pred)
+    mse = mean_squared_error(actual_close, pred_close)
+    smape_denominator = np.abs(pred_close) + np.abs(actual_close)
     metrics = {
-        "mae": mean_absolute_error(y_test, y_pred),
+        "mae": mean_absolute_error(actual_close, pred_close),
         "mse": mse,
         "rmse": np.sqrt(mse),
-        "r2": r2_score(y_test, y_pred),
-        "mape": mean_absolute_percentage_error(y_test, y_pred),
-        "smape": np.mean(2 * np.abs(y_pred - y_test) / (np.abs(y_pred) + np.abs(y_test))),
+        "r2": r2_score(actual_close, pred_close),
+        "mape": mean_absolute_percentage_error(actual_close, pred_close),
+        "smape": np.mean(np.divide(2 * np.abs(pred_close - actual_close),smape_denominator,out=np.zeros_like(smape_denominator),where=smape_denominator != 0,)),
     }
-    return metrics, y_pred
+    return metrics, pred_close, actual_close
 
 
-def save_regression_plot(model, X_test, y_test, out_path: Path, title: str):
-    predictions = model.predict(X_test)
-    plot_min = min(float(np.min(y_test)), float(np.min(predictions)))
-    plot_max = max(float(np.max(y_test)), float(np.max(predictions)))
+def save_regression_plot(actual_close, pred_close, out_path: Path, title: str):
+    plot_min = min(float(np.min(actual_close)), float(np.min(pred_close)))
+    plot_max = max(float(np.max(actual_close)), float(np.max(pred_close)))
     plt.figure(figsize=(8, 6))
-    plt.scatter(y_test, predictions, alpha=0.5)
+    plt.scatter(actual_close, pred_close, alpha=0.5)
     plt.plot([plot_min, plot_max], [plot_min, plot_max], linestyle="--", color="red")
-    plt.xlabel("Actual next-day close")
-    plt.ylabel("Predicted next-day close")
+    plt.xlabel("Actual next-session close")
+    plt.ylabel("Predicted next-session close")
     plt.title(title)
     plt.tight_layout()
     plt.savefig(out_path, dpi=150)
@@ -479,7 +485,6 @@ def scale_feature(X_train, X_val, X_test):
     # print(X_train_scaled.columns)
     X_val_scaled = preprocessor.transform(X_val)
     X_test_scaled = preprocessor.transform(X_test)
-    print("Successfully scaled features.")
 
     return X_train_scaled, X_val_scaled, X_test_scaled
 
@@ -511,6 +516,53 @@ def alphas_using(model, ticker, scenario_name, output_path=ALPHA_USE, top_n: int
     row.to_csv(output_path, index=False)
     return alpha_names
 
+def dis_shift(df_ticker, ticker):
+    train_df, val_df, test_df = split_dataset(df_ticker,purpose="train_val_test")
+
+    results = []
+
+    for name, data in [
+        ("train", train_df),
+        ("val", val_df),
+        ("test", test_df)
+    ]:
+        # data = data.copy()
+
+        # data["close_change_T1"] = data["close"].shift(-1) - data["close"]
+        # delta = data["close_change_T1"].dropna()
+        # results.append({
+        #     "ticker": ticker,
+        #     "split": name,
+        #     "min": delta.min(),
+        #     "max": delta.max(),
+        #     "mean": delta.mean(),
+        #     "variance": delta.var(),
+        #     "std": delta.std(),
+        # })
+        results.append({
+            "ticker": ticker,
+            "split": name,
+            "min": data["return_T1_to_T2"].min(),
+            "max": data["return_T1_to_T2"].max(),
+            "mean": data["return_T1_to_T2"].mean(),
+            "variance": data["return_T1_to_T2"].var(),
+            "std": data["return_T1_to_T2"].std(),
+        })
+    return pd.DataFrame(results)
+
+def adf_test(series, name):
+    series = pd.to_numeric(series, errors="coerce").replace([np.inf, -np.inf], np.nan).dropna()
+
+    result = adfuller(series, autolag="AIC")
+
+    return {
+        "series": name,
+        "adf_stat": result[0],
+        "p_value": result[1],
+        "n_lags": result[2],
+        "n_obs": result[3],
+        "stationary_5pct": result[1] < 0.05
+    }
 
 def run_single_scenario(
     df_ticker, scenario_name, iv_filter, use_sentiment, use_alpha, psi_filter, scale_features, params, output_dir, ticker
@@ -522,10 +574,8 @@ def run_single_scenario(
 
     # Split data
     train_df, val_df, test_df = split_dataset(df_ticker, purpose="train_val_test")
-
     if len(train_df) == 0 or len(val_df) == 0 or len(test_df) == 0:
         raise ValueError(f"[{ticker}-{scenario_name}] Empty split encountered.")
-
     selected_features = select_features(
         train_df,
         base_cols=base_cols,
@@ -556,14 +606,21 @@ def run_single_scenario(
     
     best_params = hyperparameter_tuning(hyper_tuning_params, model_params, X_train, y_train, X_val, y_val)
     final_model = train_final_model(model_params, best_params, X_train, y_train, X_val, y_val)
-    metrics, y_pred = evaluate_model(final_model, X_test, y_test)
+    metrics, y_pred, y_test_close = evaluate_model(final_model, X_test, y_test, test_df["close"])
+    metrics_train, _, _ = evaluate_model(final_model, X_train, y_train, train_df["close"])
+    metrics_val, _, _ = evaluate_model(final_model, X_val, y_val, val_df["close"])
 
     # Save plots
     ticker_output_dir = output_dir / ticker
     ticker_output_dir.mkdir(parents=True, exist_ok=True)
     regression_plot_path = ticker_output_dir / f"{ticker}_{scenario_name}_actual_vs_predicted.png"
     fi_path = ticker_output_dir / f"{ticker}_{scenario_name}_feature_importance.png"
-    save_regression_plot(final_model, X_test, y_test, regression_plot_path, f"{ticker} - {scenario_name} Actual vs Predicted")
+    save_regression_plot(
+        y_test_close,
+        y_pred,
+        regression_plot_path,
+        f"{ticker} - {scenario_name} Actual vs Predicted",
+    )
     save_feature_importance_plot(final_model, fi_path, f"{ticker} - {scenario_name} Feature Importance")
     if scenario_name == "sentiment_with_alpha":
         alphas_using(final_model, ticker, scenario_name, output_path=output_dir / ALPHA_USE.name, top_n=30)
@@ -571,6 +628,9 @@ def run_single_scenario(
     result = {
         "ticker": ticker,
         "scenario": scenario_name,
+        "target": "next_day_close_return",
+        "metric_target": "next_day_close",
+        "prediction_type": "next_day_close",
         "prediction": y_pred,
         "n_train": len(train_df),
         "n_val": len(val_df),
@@ -585,6 +645,18 @@ def run_single_scenario(
         "best_params": best_params,
         "regression_plot": str(regression_plot_path),
         "feature_importance_plot": str(fi_path),
+        "mae_train": metrics_train["mae"],
+        "mse_train": metrics_train["mse"],
+        "rmse_train": metrics_train["rmse"],
+        "r2_train": metrics_train["r2"],
+        "mape_train": metrics_train["mape"],
+        "smape_train": metrics_train["smape"],
+        "mae_val": metrics_val["mae"],
+        "mse_val": metrics_val["mse"],
+        "rmse_val": metrics_val["rmse"],
+        "r2_val": metrics_val["r2"],
+        "mape_val": metrics_val["mape"],
+        "smape_val": metrics_val["smape"],
     }
     return result
 
@@ -659,7 +731,11 @@ def run_experiment_for_tickers(tickers: list[str], output_dir: Path):
     og_df = pd.read_parquet(data_path)
     og_df["time"] = pd.to_datetime(og_df["time"])
     og_df = og_df.sort_values(["ticker", "time"])
-    og_df["label"] = og_df.groupby("ticker")["close"].shift(-1)
+    next_close = og_df.groupby("ticker")["close"].shift(-1)
+    current_close = og_df["close"].where(og_df["close"] > 0)
+    og_df["label"] = (next_close / current_close - 1.0).replace(
+        [np.inf, -np.inf], np.nan
+    )
     og_df = og_df.dropna(subset=["label"])
 
     all_results = []
@@ -706,7 +782,7 @@ def run_experiment_for_tickers(tickers: list[str], output_dir: Path):
                 use_sentiment=True,
                 use_alpha=True,
                 psi_filter=True,
-                scale_features=False,
+                scale_features=True,
                 params=PARAMS,
                 output_dir=output_dir,
                 ticker=ticker,
@@ -727,7 +803,7 @@ def run_experiment_for_tickers(tickers: list[str], output_dir: Path):
                 use_sentiment=True,
                 use_alpha=False,
                 psi_filter=True,
-                scale_features=False,
+                scale_features=True,
                 params=PARAMS,
                 output_dir=output_dir,
                 ticker=ticker,
@@ -763,7 +839,7 @@ def run_experiment_for_tickers(tickers: list[str], output_dir: Path):
 
     # Save csv
     summary_df = pd.DataFrame(all_results)
-    summary_csv = output_dir / "alpha_experiment_summary_v40.csv"
+    summary_csv = output_dir / "alpha_experiment_summary_v44.csv"
     summary_df.to_csv(summary_csv, index=False)
 
     # Save txt
@@ -782,7 +858,8 @@ if __name__ == "__main__":
         "LPB", "BAB", "VPB", "NAB", "TPB", "BVB",
         "STB", 
         "PGB", 
-        "NCB", "VIB",
+        "NCB",
+        "VIB",
         "KLB","OCB", "MSB", "VBB",
     ]
 
@@ -790,3 +867,16 @@ if __name__ == "__main__":
         tickers=ticker_list,
         output_dir=DEFAULT_OUTPUT_DIR,
     )
+    # data_path = Path(PROJECT_ROOT) / "stock_data" / "processed" / "labeled_data_multiperiod_T2.parquet"
+    # og_df = pd.read_parquet(data_path, columns=["ticker", "time", "close"])
+    # og_df["time"] = pd.to_datetime(og_df["time"])
+    # og_df = og_df.sort_values(["ticker", "time"])
+    # results = []
+    # for ticker in ticker_list:
+    #     ticker_close = og_df.loc[og_df["ticker"] == ticker, "close"]
+    #     ticker_close = np.log(ticker_close.where(ticker_close > 0))
+    #     ticker_result = adf_test(ticker_close, "log_close")
+    #     results.append({"ticker": ticker, **ticker_result})
+    # adf_df = pd.DataFrame(results)
+    # output_path = Path(PROJECT_ROOT) / "adf_test_log_close.csv"
+    # adf_df.to_csv(output_path, index=False)
