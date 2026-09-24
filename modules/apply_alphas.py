@@ -3,179 +3,256 @@ import numpy as np
 
    
 def apply_alphas(df):
-    sent_cols = [
-        'polarity_score_ACB', 'polarity_score_BID', 'polarity_score_CTG',
-        'polarity_score_HDB', 'polarity_score_MBB', 'polarity_score_SSB',
-        'polarity_score_VCB', 'polarity_score_TCB', 'polarity_score_EIB',
-        'polarity_score_SHB', 'polarity_score_ABB', 'polarity_score_SGB',
-        'polarity_score_LPB', 'polarity_score_BAB', 'polarity_score_VPB',
-        'polarity_score_NAB', 'polarity_score_TPB', 'polarity_score_BVB',
-        'polarity_score_STB', 'polarity_score_PGB', 'polarity_score_VIB',
-        'polarity_score_KLB', 'polarity_score_OCB', 'polarity_score_MSB',
-        'polarity_score_VBB'
-    ]
+    sent_cols = ['polarity_score_ACB','polarity_score_CTG','polarity_score_VCB','polarity_score_MBB',
+                'polarity_score_STB','polarity_score_LPB','polarity_score_HDB','polarity_score_TCB',
+                'polarity_score_VPB','polarity_score_BID','polarity_score_TPB','polarity_score_OCB',
+                'polarity_score_SSB','polarity_score_EIB','polarity_score_MSB','polarity_score_VIB',
+                'polarity_score_SHB','polarity_score_ABB','polarity_score_KLB', 'polarity_score_NCB',
+                'polarity_score_VBB','polarity_score_PGB','polarity_score_NAB','polarity_score_BAB',
+                'polarity_score_SGB','polarity_score_BVB']
 
-    # --- Aggregate sentiment signals ---
-    sector_mean = df[sent_cols].mean(axis=1, skipna=True).fillna(0)
-    sector_std = df[sent_cols].std(axis=1, skipna=True).fillna(0)
-    sector_pos = (df[sent_cols] > 0).sum(axis=1)
-    sector_neg = (df[sent_cols] < 0).sum(axis=1)
-    sector_breadth = (sector_pos - sector_neg).fillna(0)
+    # Compute sector-level sentiment aggregates (contemporaneous, no future info)
+    sector_mean = df[sent_cols].mean(axis=1).fillna(0)
+    sector_std = df[sent_cols].std(axis=1).fillna(0)
     sector_max = df[sent_cols].max(axis=1).fillna(0)
     sector_min = df[sent_cols].min(axis=1).fillna(0)
+    sector_pos_count = (df[sent_cols] > 0).sum(axis=1)
+    sector_neg_count = (df[sent_cols] < 0).sum(axis=1)
+    sector_breadth = sector_pos_count / (sector_pos_count + sector_neg_count + 1e-9)
+    sector_abs_sum = df[sent_cols].abs().sum(axis=1).fillna(0)
 
-    # --- Sentiment momentum (daily change) for selected banks ---
-    mom_ACB = df['polarity_score_ACB'].diff()
-    mom_BID = df['polarity_score_BID'].diff()
-    mom_CTG = df['polarity_score_CTG'].diff()
-    mom_VCB = df['polarity_score_VCB'].diff()
-    mom_TCB = df['polarity_score_TCB'].diff()
+    # Rolling versions (trailing windows only)
+    sector_mean_5 = sector_mean.rolling(5).mean()
+    sector_mean_10 = sector_mean.rolling(10).mean()
+    sector_std_5 = sector_std.rolling(5).mean()
+    sector_breadth_5 = sector_breadth.rolling(5).mean()
 
-    # --- Relative sentiment (bank vs sector mean) ---
-    rel_ACB = df['polarity_score_ACB'] - sector_mean
-    rel_BID = df['polarity_score_BID'] - sector_mean
-    rel_CTG = df['polarity_score_CTG'] - sector_mean
-    rel_VCB = df['polarity_score_VCB'] - sector_mean
-    rel_TCB = df['polarity_score_TCB'] - sector_mean
+    # Target stock price transformations (using avg_price as proxy for close)
+    ret_1d = df['avg_price'].pct_change()
+    ret_5d = df['avg_price'].pct_change(5)
+    ret_10d = df['avg_price'].pct_change(10)
+    vol_chg = df['volume'].pct_change()
+    range_1d = (df['high'] - df['low']) / df['avg_price']
+    intraday_momentum = (df['avg_price'] - df['open']) / df['open']
+    vwap_deviation = (df['avg_price'] - df['open']) / (df['high'] - df['low'] + 1e-9)
 
-    # ============================================================
-    # ALPHAS 1–25: Individual sentiment × diverse regular features
-    # ============================================================
-    df['alpha_1'] = df['close_pct_2D'] * (1 + df['polarity_score_ACB'].fillna(0))
-    df['alpha_2'] = df['close_pct_7D'] * (1 + df['polarity_score_BID'].fillna(0))
-    df['alpha_3'] = df['close_pct_30D'] * (1 + df['polarity_score_CTG'].fillna(0))
-    df['alpha_4'] = df['volume_pct_1D'] * (1 + df['polarity_score_HDB'].fillna(0))
-    df['alpha_5'] = df['volume_pct_7D'] * (1 + df['polarity_score_MBB'].fillna(0))
-    df['alpha_6'] = df['close_std_ratio_5_30'] * (1 + df['polarity_score_SSB'].fillna(0))
-    df['alpha_7'] = df['volume_mean_ratio_5_30'] * (1 + df['polarity_score_VCB'].fillna(0))
-    df['alpha_8'] = df['ticker_rsi_14D'] * (1 + df['polarity_score_TCB'].fillna(0))
-    df['alpha_9'] = (70 - df['ticker_rsi_14D']) * (1 + df['polarity_score_EIB'].fillna(0))
-    df['alpha_10'] = df['ticker_ovn_price_pct_change'] * (1 + df['polarity_score_SHB'].fillna(0))
-    df['alpha_11'] = df['vn30_close_pct_1D'] * (1 + df['polarity_score_ABB'].fillna(0))
-    df['alpha_12'] = df['gold_buy_price_pct_7D'] * (1 + df['polarity_score_SGB'].fillna(0))
-    df['alpha_13'] = df['ROE (%)_pct_1Q'] * (1 + df['polarity_score_LPB'].fillna(0))
-    df['alpha_14'] = df['P/E_pct_1Q'] * (1 + df['polarity_score_BAB'].fillna(0))
-    df['alpha_15'] = (df['close_ewm_10'] / df['close'] - 1) * (1 + df['polarity_score_VPB'].fillna(0))
-    df['alpha_16'] = (df['close'] / df['close_ewm_50'] - 1) * (1 + df['polarity_score_NAB'].fillna(0))
-    df['alpha_17'] = ((df['close'] - df['close_ewm_20']) / df['close_ewm_20']) * (1 + df['polarity_score_TPB'].fillna(0))
-    df['alpha_18'] = df['close_pct_60D'] * (1 + df['polarity_score_BVB'].fillna(0))
-    df['alpha_19'] = df['high_pct_2D'] * (1 + df['polarity_score_STB'].fillna(0))
-    df['alpha_20'] = df['low_pct_2D'] * (1 + df['polarity_score_PGB'].fillna(0))
-    df['alpha_21'] = df['open_pct_2D'] * (1 + df['polarity_score_VIB'].fillna(0))
-    df['alpha_22'] = df['avg_price_pct_2D'] * (1 + df['polarity_score_KLB'].fillna(0))
-    df['alpha_23'] = (df['close_std_5'] / df['close_mean_5']) * (1 + df['polarity_score_OCB'].fillna(0))
-    df['alpha_24'] = (df['volume_std_5'] / df['volume_mean_5']) * (1 + df['polarity_score_MSB'].fillna(0))
-    df['alpha_25'] = (df['avg_price_std_5'] / df['avg_price_mean_5']) * (1 + df['polarity_score_VBB'].fillna(0))
+    # Market and macro returns
+    vn30_ret_1d = df['vn30_close'].pct_change()
+    gold_ret_1d = df['gold_buy_price'].pct_change()
 
-    # ============================================================
-    # ALPHAS 26–100: Aggregated sentiment and multi‑factor signals
-    # ============================================================
+    # Fundamental ratios (static or slowly changing)
+    pe = df['P/E']
+    pb = df['P/B']
+    roe = df['ROE (%)']
+    roa = df['ROA (%)']
+    debt_eq = df['Debt/Equity']
+    mcap = df['Market Capital (Bn. VND)']
 
-    # --- Momentum + sector sentiment ---
-    df['alpha_26'] = df['close_pct_7D'] * (1 + sector_mean)
-    df['alpha_27'] = df['close_pct_7D'] * (1 - sector_std)          # high dispersion dampens
-    df['alpha_28'] = df['close_pct_30D'] * (1 + sector_breadth)
-    df['alpha_29'] = df['close_pct_1D'] * (1 + sector_mean - sector_std)
-    df['alpha_30'] = df['close_pct_2D'] * (1 + sector_max)           # best sentiment boost
+    # ---- Alpha definitions ----
+    # Hypothesis 1: Short-term momentum confirmed by positive sector sentiment
+    df['alpha_1'] = ret_1d * (1 + sector_mean)
+    df['alpha_2'] = ret_1d * (1 + sector_mean_5)
+    df['alpha_3'] = ret_5d * (1 + sector_mean)
+    df['alpha_4'] = ret_5d * (1 + sector_mean_5)
 
-    # --- Reversal / RSI + sentiment ---
-    df['alpha_31'] = (70 - df['ticker_rsi_14D']) * (1 + sector_mean) # oversold + positive sentiment
-    df['alpha_32'] = (df['ticker_rsi_14D'] - 30) * (1 - sector_mean) # overbought + negative sentiment
-    df['alpha_33'] = (df['ticker_rsi_7D'] - 50) * (1 + sector_breadth)
+    # Hypothesis 2: Reversal after extreme moves, moderated by sentiment dispersion
+    df['alpha_5'] = -ret_5d * (1 + sector_std)
+    df['alpha_6'] = -ret_10d * (1 + sector_std_5)
 
-    # --- Volume + sentiment ---
-    df['alpha_34'] = df['volume_pct_1D'] * (1 + sector_mean)
-    df['alpha_35'] = df['volume_pct_7D'] * (1 + sector_breadth)
-    df['alpha_36'] = df['volume_pct_30D'] * (1 + sector_mean)
-    df['alpha_37'] = df['volume_mean_ratio_5_30'] * (1 + sector_mean)
-    df['alpha_38'] = df['volume_mean_ratio_5_60'] * (1 + sector_breadth)
+    # Hypothesis 3: Volume surge with positive sentiment indicates accumulation
+    df['alpha_7'] = vol_chg * (1 + sector_mean)
+    df['alpha_8'] = vol_chg * (1 + sector_breadth)
+    df['alpha_9'] = (df['volume'] / df['volume'].rolling(20).mean()) * (1 + sector_mean)
 
-    # --- Volatility + sentiment ---
-    df['alpha_39'] = df['close_std_ratio_5_30'] * (1 + sector_mean)
-    df['alpha_40'] = df['close_std_ratio_5_60'] * (1 - sector_std)
-    df['alpha_41'] = (df['close_std_5'] / df['close_mean_5']) * (1 - sector_std)
-    df['alpha_42'] = (df['volume_std_5'] / df['volume_mean_5']) * (1 + sector_mean)
+    # Hypothesis 4: High volatility with negative sentiment suggests fear
+    df['alpha_10'] = range_1d * (1 - sector_mean.abs())
+    df['alpha_11'] = range_1d * (1 - sector_breadth)
 
-    # --- Market (VN30) + sentiment ---
-    df['alpha_43'] = df['vn30_close_pct_1D'] * (1 + sector_mean)
-    df['alpha_44'] = df['vn30_close_pct_7D'] * (1 + sector_breadth)
-    df['alpha_45'] = df['vn30_close_pct_30D'] * (1 + sector_mean)
-    df['alpha_46'] = df['vn30_avg_price_pct_7D'] * (1 + sector_mean)
+    # Hypothesis 5: Intraday strength (avg vs open) combined with peer sentiment
+    df['alpha_12'] = intraday_momentum * (1 + sector_mean)
+    df['alpha_13'] = intraday_momentum * (1 + sector_mean_5)
 
-    # --- Gold + sentiment (safe haven) ---
-    df['alpha_47'] = df['gold_buy_price_pct_7D'] * (1 - sector_mean) # gold up + negative sentiment → risk‑off
-    df['alpha_48'] = df['gold_sell_price_pct_7D'] * (1 - sector_mean)
-    df['alpha_49'] = df['gold_buy_price_pct_30D'] * (1 - sector_breadth)
+    # Hypothesis 6: VWAP deviation with sector sentiment
+    df['alpha_14'] = vwap_deviation * (1 + sector_mean)
+    df['alpha_15'] = vwap_deviation * (1 + sector_std)
 
-    # --- Fundamentals + sentiment ---
-    df['alpha_50'] = df['ROE (%)_pct_1Q'] * (1 + sector_mean)
-    df['alpha_51'] = df['Net Profit Margin (%)_pct_1Q'] * (1 + sector_mean)
-    df['alpha_52'] = df['EPS (VND)_pct_1Q'] * (1 + sector_breadth)
-    df['alpha_53'] = df['BVPS (VND)_pct_1Q'] * (1 + sector_mean)
-    df['alpha_54'] = df['P/E_pct_1Q'] * (1 - sector_mean)            # cheaper + positive sentiment
-    df['alpha_55'] = df['P/B_pct_1Q'] * (1 - sector_mean)
+    # Hypothesis 7: Market index momentum with bank sector sentiment
+    df['alpha_16'] = vn30_ret_1d * (1 + sector_mean)
+    df['alpha_17'] = vn30_ret_1d * (1 + sector_breadth)
 
-    # --- Technical (EWMA, OVN) + sentiment ---
-    df['alpha_56'] = (df['close_ewm_10'] / df['close'] - 1) * (1 + sector_mean)
-    df['alpha_57'] = (df['close'] / df['close_ewm_50'] - 1) * (1 + sector_mean)
-    df['alpha_58'] = ((df['close'] - df['close_ewm_20']) / df['close_ewm_20']) * (1 + sector_breadth)
-    df['alpha_59'] = ((df['close'] - df['close_ewm_100']) / df['close_ewm_100']) * (1 + sector_mean)
-    df['alpha_60'] = df['ticker_ovn_price_pct_change'] * (1 + sector_mean)
+    # Hypothesis 8: Gold as safe haven – when gold rises, bank stocks underperform unless sentiment is positive
+    df['alpha_18'] = -gold_ret_1d * (1 + sector_mean)
+    df['alpha_19'] = -gold_ret_1d * (1 + sector_breadth)
 
-    # --- Cross‑sectional dispersion / breadth ---
-    df['alpha_61'] = df['close_pct_2D'] * (1 + sector_std)           # high dispersion = uncertainty
-    df['alpha_62'] = df['close_pct_7D'] * (1 - sector_std)           # low dispersion = calm
-    df['alpha_63'] = df['close_pct_30D'] * (1 + sector_breadth)
-    df['alpha_64'] = df['close_pct_2D'] * (1 + sector_pos)           # many positive banks
-    df['alpha_65'] = df['close_pct_2D'] * (1 - sector_neg)           # few negative banks
+    # Hypothesis 9: Valuation (P/E) adjusted by sentiment
+    df['alpha_20'] = (1 / pe) * (1 + sector_mean)
+    df['alpha_21'] = (1 / pe) * (1 + sector_std)
+    df['alpha_22'] = (1 / pb) * (1 + sector_mean)
+    df['alpha_23'] = (1 / pb) * (1 + sector_breadth)
 
-    # --- Price‑volume interaction + sentiment ---
-    df['alpha_66'] = (df['close_pct_1D'] * df['volume_pct_1D']) * (1 + sector_mean)
-    df['alpha_67'] = (df['close_pct_2D'] * df['volume_pct_2D']) * (1 + sector_breadth)
-    df['alpha_68'] = (df['close_pct_7D'] * df['volume_pct_7D']) * (1 + sector_mean)
-    df['alpha_69'] = (df['close_pct_30D'] * df['volume_pct_30D']) * (1 + sector_mean)
-    df['alpha_70'] = (df['close_pct_60D'] * df['volume_pct_60D']) * (1 + sector_mean)
+    # Hypothesis 10: Profitability (ROE) with sentiment confirmation
+    df['alpha_24'] = roe * (1 + sector_mean)
+    df['alpha_25'] = roe * (1 + sector_breadth)
+    df['alpha_26'] = roa * (1 + sector_mean)
 
-    # --- Multi‑factor combinations ---
-    df['alpha_71'] = (df['close_pct_2D'] - df['close_pct_7D']) * (1 + sector_mean)  # short‑term acceleration
-    df['alpha_72'] = (df['close_pct_7D'] - df['close_pct_30D']) * (1 + sector_mean)
-    df['alpha_73'] = (df['close_pct_30D'] - df['close_pct_60D']) * (1 + sector_breadth)
-    df['alpha_74'] = (df['close_pct_60D'] - df['close_pct_90D']) * (1 + sector_mean)
-    df['alpha_75'] = (df['close_pct_2D'] - df['close_pct_1D']) * (1 + sector_mean)  # momentum change
+    # Hypothesis 11: Leverage risk with sentiment buffer
+    df['alpha_27'] = -debt_eq * (1 + sector_mean)
+    df['alpha_28'] = -debt_eq * (1 - sector_std)
 
-    # --- Sentiment momentum (daily change) ---
-    df['alpha_76'] = df['close_pct_2D'] * (1 + mom_ACB.fillna(0))
-    df['alpha_77'] = df['close_pct_2D'] * (1 + mom_BID.fillna(0))
-    df['alpha_78'] = df['close_pct_2D'] * (1 + mom_CTG.fillna(0))
-    df['alpha_79'] = df['close_pct_2D'] * (1 + mom_VCB.fillna(0))
-    df['alpha_80'] = df['close_pct_2D'] * (1 + mom_TCB.fillna(0))
+    # Hypothesis 12: Size effect – large caps less sensitive to sentiment swings
+    df['alpha_29'] = mcap * (1 + sector_std)
+    df['alpha_30'] = mcap * (1 - sector_mean)
 
-    # --- Relative sentiment (bank vs sector mean) ---
-    df['alpha_81'] = df['close_pct_2D'] * (1 + rel_ACB.fillna(0))
-    df['alpha_82'] = df['close_pct_2D'] * (1 + rel_BID.fillna(0))
-    df['alpha_83'] = df['close_pct_2D'] * (1 + rel_CTG.fillna(0))
-    df['alpha_84'] = df['close_pct_2D'] * (1 + rel_VCB.fillna(0))
-    df['alpha_85'] = df['close_pct_2D'] * (1 + rel_TCB.fillna(0))
+    # Hypothesis 13: Cross-sectional relative sentiment (target vs sector) – using specific peer as proxy
+    df['alpha_31'] = ret_1d * (1 + (df['polarity_score_ACB'].fillna(0) - sector_mean))
+    df['alpha_32'] = ret_5d * (1 + (df['polarity_score_CTG'].fillna(0) - sector_mean))
 
-    # --- Calendar + sentiment ---
-    df['alpha_86'] = df['2_calendar_rolling_avg_price'] * (1 + sector_mean)
-    df['alpha_87'] = (df['close'] - df['2_calendar_rolling_avg_price']) * (1 + sector_breadth)
-    df['alpha_88'] = (df['close'] / df['2_calendar_rolling_avg_price'] - 1) * (1 + sector_mean)
+    # Hypothesis 14: Sentiment momentum – change in sector sentiment over 5 days
+    sent_mom_5 = sector_mean - sector_mean.shift(5)
+    df['alpha_33'] = ret_1d * (1 + sent_mom_5)
+    df['alpha_34'] = ret_5d * (1 + sent_mom_5)
 
-    # --- Additional diversified signals ---
-    df['alpha_89'] = df['close_pct_2D'] * (1 + sector_mean) * (1 + sector_breadth)
-    df['alpha_90'] = df['close_pct_7D'] * (1 + sector_mean) * (1 - sector_std)
-    df['alpha_91'] = df['volume_pct_1D'] * (1 + sector_mean) * (1 + sector_breadth)
-    df['alpha_92'] = df['close_pct_2D'] * (1 + sector_mean) * (1 + df['polarity_score_ACB'].fillna(0))
-    df['alpha_93'] = df['close_pct_2D'] * (1 + sector_mean) * (1 + df['polarity_score_BID'].fillna(0))
-    df['alpha_94'] = df['close_pct_2D'] * (1 + sector_mean) * (1 + df['polarity_score_CTG'].fillna(0))
-    df['alpha_95'] = df['close_pct_2D'] * (1 + sector_mean) * (1 + df['polarity_score_VCB'].fillna(0))
-    df['alpha_96'] = df['close_pct_2D'] * (1 + sector_mean) * (1 + df['polarity_score_TCB'].fillna(0))
-    df['alpha_97'] = df['close_pct_2D'] * (1 + sector_mean) * (1 + df['polarity_score_HDB'].fillna(0))
-    df['alpha_98'] = df['close_pct_2D'] * (1 + sector_mean) * (1 + df['polarity_score_MBB'].fillna(0))
-    df['alpha_99'] = df['close_pct_2D'] * (1 + sector_mean) * (1 + df['polarity_score_SSB'].fillna(0))
-    df['alpha_100'] = df['close_pct_2D'] * (1 + sector_mean) * (1 + df['polarity_score_EIB'].fillna(0))
+    # Hypothesis 15: Sentiment breadth trend
+    breadth_mom_5 = sector_breadth - sector_breadth.shift(5)
+    df['alpha_35'] = ret_1d * (1 + breadth_mom_5)
+    df['alpha_36'] = ret_5d * (1 + breadth_mom_5)
 
+    # Hypothesis 16: Contrarian – fade extreme sector sentiment
+    df['alpha_37'] = -ret_5d * (1 + (sector_mean - sector_mean.rolling(20).mean()))
+    df['alpha_38'] = -ret_10d * (1 + (sector_mean - sector_mean.rolling(20).mean()))
+
+    # Hypothesis 17: Volume + sentiment divergence
+    df['alpha_39'] = vol_chg * (1 - sector_mean)
+    df['alpha_40'] = vol_chg * (1 - sector_breadth)
+
+    # Hypothesis 18: Range expansion with sentiment
+    df['alpha_41'] = range_1d * (1 + sector_mean)
+    df['alpha_42'] = range_1d * (1 + sector_std)
+
+    # Hypothesis 19: Market vs gold interplay with sentiment
+    df['alpha_43'] = (vn30_ret_1d - gold_ret_1d) * (1 + sector_mean)
+    df['alpha_44'] = (vn30_ret_1d - gold_ret_1d) * (1 + sector_breadth)
+
+    # Hypothesis 20: Fundamental value with sentiment momentum
+    df['alpha_45'] = (1 / pe) * (1 + sent_mom_5)
+    df['alpha_46'] = (1 / pb) * (1 + breadth_mom_5)
+
+    # Hypothesis 21: Leverage and sentiment dispersion
+    df['alpha_47'] = debt_eq * (1 + sector_std)
+    df['alpha_48'] = debt_eq * (1 - sector_mean)
+
+    # Hypothesis 22: Profitability with sentiment breadth
+    df['alpha_49'] = roe * (1 + sector_breadth)
+    df['alpha_50'] = roa * (1 + sector_breadth)
+
+    # Hypothesis 23: Price deviation from VWAP with sentiment
+    df['alpha_51'] = (df['avg_price'] - df['open']) / df['open'] * (1 + sector_mean)
+    df['alpha_52'] = (df['avg_price'] - df['open']) / df['open'] * (1 + sector_std)
+
+    # Hypothesis 24: Volume spike with sentiment extreme (using max/min)
+    df['alpha_53'] = vol_chg * (1 + sector_max)
+    df['alpha_54'] = vol_chg * (1 - sector_min)
+
+    # Hypothesis 25: Sector sentiment asymmetry (positive vs negative)
+    sent_asym = (sector_pos_count - sector_neg_count) / (sector_pos_count + sector_neg_count + 1e-9)
+    df['alpha_55'] = ret_1d * (1 + sent_asym)
+    df['alpha_56'] = ret_5d * (1 + sent_asym)
+
+    # Hypothesis 26: Absolute sentiment intensity
+    df['alpha_57'] = ret_1d * (1 + sector_abs_sum / (len(sent_cols)))
+    df['alpha_58'] = ret_5d * (1 + sector_abs_sum / (len(sent_cols)))
+
+    # Hypothesis 27: Sentiment persistence (autocorrelation)
+    sent_autocorr = sector_mean * sector_mean.shift(1)
+    df['alpha_59'] = ret_1d * (1 + sent_autocorr)
+    df['alpha_60'] = ret_5d * (1 + sent_autocorr)
+
+    # Hypothesis 28: Combination of price momentum, volume, and sentiment
+    df['alpha_61'] = ret_5d * vol_chg * (1 + sector_mean)
+    df['alpha_62'] = ret_5d * vol_chg * (1 + sector_breadth)
+
+    # Hypothesis 29: Volatility-adjusted momentum with sentiment
+    df['alpha_63'] = ret_5d / (range_1d.rolling(5).mean() + 1e-9) * (1 + sector_mean)
+    df['alpha_64'] = ret_5d / (range_1d.rolling(5).mean() + 1e-9) * (1 + sector_std)
+
+    # Hypothesis 30: Market-relative strength with sentiment
+    rel_strength = ret_1d - vn30_ret_1d
+    df['alpha_65'] = rel_strength * (1 + sector_mean)
+    df['alpha_66'] = rel_strength * (1 + sector_breadth)
+
+    # Hypothesis 31: Gold hedge – long when gold falls and sentiment positive
+    df['alpha_67'] = (-gold_ret_1d) * (1 + sector_mean)
+    df['alpha_68'] = (-gold_ret_1d) * (1 + sector_breadth)
+
+    # Hypothesis 32: Fundamental quality (ROE/PE) with sentiment
+    quality = roe / (pe + 1e-9)
+    df['alpha_69'] = quality * (1 + sector_mean)
+    df['alpha_70'] = quality * (1 + sector_std)
+
+    # Hypothesis 33: Leverage-adjusted momentum
+    df['alpha_71'] = ret_5d * (1 - debt_eq) * (1 + sector_mean)
+    df['alpha_72'] = ret_5d * (1 - debt_eq) * (1 + sector_breadth)
+
+    # Hypothesis 34: Size and sentiment dispersion
+    df['alpha_73'] = mcap * (1 + sector_std) * ret_1d
+    df['alpha_74'] = mcap * (1 - sector_mean) * ret_1d
+
+    # Hypothesis 35: Sentiment-driven volume pressure
+    df['alpha_75'] = (df['volume'] / df['volume'].rolling(20).mean()) * (1 - sector_mean)
+    df['alpha_76'] = (df['volume'] / df['volume'].rolling(20).mean()) * (1 - sector_breadth)
+
+    # Hypothesis 36: Intraday reversal with sentiment
+    df['alpha_77'] = -intraday_momentum * (1 + sector_mean)
+    df['alpha_78'] = -intraday_momentum * (1 + sector_std)
+
+    # Hypothesis 37: Range breakout with sentiment confirmation
+    df['alpha_79'] = ((df['high'] - df['low']) / df['avg_price']) * (1 + sector_mean)
+    df['alpha_80'] = ((df['high'] - df['low']) / df['avg_price']) * (1 + sector_breadth)
+
+    # Hypothesis 38: VN30 volume with sentiment
+    df['alpha_81'] = df['vn30_volume'].pct_change() * (1 + sector_mean)
+    df['alpha_82'] = df['vn30_volume'].pct_change() * (1 + sector_std)
+
+    # Hypothesis 39: Gold volume? Not available, so use gold price change with sentiment
+    df['alpha_83'] = gold_ret_1d * (1 + sector_mean)
+    df['alpha_84'] = gold_ret_1d * (1 - sector_breadth)
+
+    # Hypothesis 40: Earnings yield (1/PE) with sentiment momentum
+    df['alpha_85'] = (1 / pe) * (1 + sent_mom_5)
+    df['alpha_86'] = (1 / pb) * (1 + breadth_mom_5)
+
+    # Hypothesis 41: Book-to-market with sentiment
+    bm = 1 / pb
+    df['alpha_87'] = bm * (1 + sector_mean)
+    df['alpha_88'] = bm * (1 + sector_std)
+
+    # Hypothesis 42: Sales multiple (P/S) with sentiment
+    ps = df['P/S']
+    df['alpha_89'] = (1 / ps) * (1 + sector_mean)
+    df['alpha_90'] = (1 / ps) * (1 + sector_breadth)
+
+    # Hypothesis 43: Cash flow yield with sentiment
+    pcf = df['P/Cash Flow']
+    df['alpha_91'] = (1 / pcf) * (1 + sector_mean)
+    df['alpha_92'] = (1 / pcf) * (1 + sector_std)
+
+    # Hypothesis 44: EPS growth proxy? We have EPS level, use with sentiment
+    eps = df['EPS (VND)']
+    df['alpha_93'] = eps.pct_change() * (1 + sector_mean)
+    df['alpha_94'] = eps.pct_change() * (1 + sector_breadth)
+
+    # Hypothesis 45: BVPS growth with sentiment
+    bvps = df['BVPS (VND)']
+    df['alpha_95'] = bvps.pct_change() * (1 + sector_mean)
+    df['alpha_96'] = bvps.pct_change() * (1 + sector_std)
+
+    # Hypothesis 46: Financial leverage change (if available, but static here) – use level
+    df['alpha_97'] = -debt_eq * (1 + sector_mean) * ret_1d
+    df['alpha_98'] = -debt_eq * (1 + sector_breadth) * ret_5d
+
+    # Hypothesis 47: Market cap weighted sentiment (size effect)
+    df['alpha_99'] = mcap * sector_mean * ret_1d
+    df['alpha_100'] = mcap * sector_breadth * ret_5d
     return df
 
 TICKER_DICT = {
