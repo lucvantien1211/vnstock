@@ -17,10 +17,10 @@ PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), os.pardir
 sys.path.insert(0, PROJECT_ROOT)
 ENV_PATH = ROOT / "experiment/LLM_generated_alphas/.env"
 dotenv.load_dotenv(ENV_PATH)
-SENTIMENT_DATA_DIR = ROOT / "stock_data/processed/sentiment_gen_merge_v1"
+SENTIMENT_DATA_DIR = ROOT / "stock_data/processed/sentiment"
 SENTIMENT_DATA_DIR.mkdir(parents=True, exist_ok=True)
 DATA_PATH = Path(PROJECT_ROOT) / "stock_data" / "processed" / "labeled_data_multiperiod_T2.parquet"
-ALPHAS_DIR = ROOT / "experiment/LLM_generated_alphas/alphas_100_v16"
+ALPHAS_DIR = ROOT / "experiment/LLM_generated_alphas/alphas"
 ALPHAS_DIR.mkdir(parents=True, exist_ok=True)
 TICKER_DICT = {
     "ACB": "Asia Commercial Bank",
@@ -44,7 +44,7 @@ TICKER_DICT = {
     "STB": "Sacombank",
     "PGB": "Prosperity and Growth Bank",
     "VIB": "Vietnam International Bank",
-    #"NCB": "National Citizen Bank",
+    "NCB": "National Citizen Bank",
     "KLB": "Kien Long Bank",
     "OCB":"Orient Commercial Bank",
     "MSB": "Vietnam Maritime Bank",
@@ -166,10 +166,8 @@ def generate_alphas_company():
         indent=2
     )
     org_df = pd.read_parquet(DATA_PATH)
-    feature_cols = org_df.columns.tolist()
-    raw_features = [f for f in feature_cols if classify_feature(f) in ["raw_stock", "fundamental_level", "market_vn30_raw", "macro_gold_raw", "fundamental_momentum", "macro_gold_momentum"]]
-    raw_features.remove("close")
-    features_json = prepare_feature_json(raw_features)
+    raw_cols = [f for f in org_df.columns if classify_feature(f) in ["raw_stock", "fundamental_level", "market_vn30_raw", "macro_gold_raw"]]
+    features_json = prepare_feature_json(raw_cols)
     print(f"Features JSON: {features_json}")
     prompt = f"""
     Data Environment: Pandas DataFrame
@@ -180,42 +178,26 @@ def generate_alphas_company():
         - raw_stock: Current OHLCV and average price information.
         - market_vn30_raw: Current VN30 market information.
         - macro_gold_raw: Current gold market information.
-        - macro_gold_momentum:Historical gold-price changes.
         - fundamental_level: Current company fundamentals, profitability, leverage, valuation, size, and per-share metrics.
-        - fundamental_momentum: Changes in company fundamentals over 1Q, 2Q, and 4Q.
     Sentiment features: {polarity_score_json}
     Each polarity_score_<TICKER> column is the daily mean news polarity of that bank, calculated from both article titles and contents. Values are continuous and normally range from -1 to 1: positive values indicate positive sentiment, negative values indicate negative sentiment, values near zero indicate neutral or mixed sentiment, and NaN means that no news was mapped to that trading day. These columns provide both company-specific sentiment and the contemporaneous sentiment regime across the banking sector.
     Instructions: 
     - Across the complete set of alphas, use all sentiment columns listed in {polarity_score_json}, including individual-bank sentiment signals and causal cross-bank sentiment constructions such as sector mean, dispersion, breadth, relative sentiment, peer sentiment, and sentiment momentum. Do not place a polarity feature in a denominator because it can be zero. Do not infer the current ticker from future data.
     - First, generate a set of distinct and testable market hypotheses using only the information represented by the provided features and sentiment columns.
     - For each hypothesis: define the economic or behavioral mechanism, identify the specific available features that represent that mechanism, and translate the hypothesis into one or more causal alpha formulas.
-    - Generate exactly 100 alphas in total. Every alpha must be directly traceable to a stated hypothesis and use only columns explicitly provided in {features_json} and {polarity_score_json}.
+    - Generate exactly 500 alphas in total. Every alpha must be directly traceable to a stated hypothesis and use only columns explicitly provided in {features_json} and {polarity_score_json}.
     - Each alpha must combine information from multiple provided feature groups to construct a new, economically or statistically meaningful signal that is not directly represented by any individual input feature. The alpha should capture interactions, relative relationships, regime changes, trend–momentum dynamics, or cross-source effects among the available features, such as stock trends, momentum, technical indicators, price and volume statistics, market conditions, macroeconomic movements, fundamental changes, sentiment signals, and calendar effects. Use only information available on or before day t. Do not invent features or use negative shifts, centered windows, backward filling, full-sample ranks or normalization, target information, or any future data.
     - Prefer economically distinct hypotheses and interactions rather than generating minor variations of the same hypothesis.
     Output Format:
     Please provide a detailed chain-of-thought reasoning process. Assume the dataframe is named df. Write all formulas in a SINGLE Python code block using:
     df['alpha_1'] = ...
     through
-    df['alpha_100'] = ...
+    df['alpha_500'] = ...
     After the code block, briefly map each alpha to its corresponding hypothesis and explain the intuition behind the formula.
     Example Alpha: df['alpha_1'] = df['close_pct_2D'] * (1 + df['polarity_score_ABB'].fillna(0)) * (1 + (df['polarity_score_BID'].fillna(0) + df['polarity_score_CTG'].fillna(0)) / 2)
     (Explanation: This alpha combines two-day price momentum with ABB-specific news polarity and a small peer-sentiment confirmation signal. Missing news is treated as neutral, so the corresponding multiplier remains 1.)
     """
     MODEL_NAME = os.getenv("MODEL")
-
-    # client = ChatOpenAI(
-    #     api_key=os.getenv("FPT_KEY"),
-    #     base_url=os.getenv("BASE_URL"),
-    #     model=MODEL_NAME,
-    #     temperature=0.6,
-    #     reasoning_effort="high",
-    #     extra_body={
-    #         "thinking": {
-    #             "type": "enabled"
-    #         }
-    #     },
-    # )
-    # chat_completion = client.invoke(prompt)
     client = OpenAI(api_key=os.getenv("FPT_KEY"),base_url=os.getenv("BASE_URL"))
     chat_completion = client.chat.completions.create(
         model=MODEL_NAME,
@@ -238,7 +220,6 @@ def generate_alphas_company():
     )
     response = chat_completion.choices[0].message.content
     cot = chat_completion.choices[0].message.reasoning_content
-    # response = chat_completion.content
     cot_path = ALPHAS_DIR / f"thinking.txt"
     if not cot_path.parent.exists():
         cot_path.parent.mkdir(parents=True, exist_ok=True)
@@ -257,9 +238,6 @@ def generate_alphas_company():
     
 
 def main():
-    # data=pd.read_parquet(DATA_PATH)
-    # data_json=prepare_feature_json(data.columns.to_list())
-    # print(data_json)
     generate_alphas_company()
 
 
