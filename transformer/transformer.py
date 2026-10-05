@@ -10,11 +10,6 @@ from torch.utils.data import Dataset, DataLoader
 from math import sqrt
 
 def compared_version(ver1, ver2):
-    """
-    :param ver1
-    :param ver2
-    :return: ver1< = >ver2 False/True
-    """
     list1 = str(ver1).split(".")
     list2 = str(ver2).split(".")
 
