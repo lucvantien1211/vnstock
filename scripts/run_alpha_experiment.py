@@ -686,7 +686,7 @@ def run_experiment_for_tickers(tickers: list[str], output_dir: Path):
 
     # Save csv
     summary_df = pd.DataFrame(all_results)
-    summary_csv = output_dir / "alpha_experiment_summary_v54_FE.csv"
+    summary_csv = output_dir / "alpha_experiment_summary.csv"
     summary_df.to_csv(summary_csv, index=False)
 
     # Save txt
