@@ -10,10 +10,10 @@ from langchain_openai import ChatOpenAI
 
 ROOT = Path(__file__).resolve().parent.parent
 ENV_PATH = ROOT / "experiment" / "LLM_generated_alphas" / ".env"
-alphas_list = (ROOT / "experiment" / "LLM_generated_alphas" / "alphas_100_v12"/ "full_alphas.txt")
-thinking = (ROOT / "experiment" / "LLM_generated_alphas" / "alphas_100_v12"/ "thinking.txt")
-alphas_importance = ROOT / "experiment" / "LLM_generated_alphas" / "results_v37_polarity_score" / "alphas_importance.csv"
-explain_alpha_output = ROOT / "experiment" / "LLM_generated_alphas" / "results_v37_polarity_score" / "explain_alpha_output.csv"
+alphas_list = (ROOT / "experiment" / "LLM_generated_alphas" / "alphas"/ "full_alphas.txt")
+thinking = (ROOT / "experiment" / "LLM_generated_alphas" / "alphas_100"/ "thinking.txt")
+alphas_importance = ROOT / "experiment" / "LLM_generated_alphas" / "results" / "alphas_importance.csv"
+explain_alpha_output = ROOT / "experiment" / "LLM_generated_alphas" / "results" / "explain_alpha_output.csv"
 
 load_dotenv(ENV_PATH)
 
@@ -56,17 +56,13 @@ def explain_alpha() -> None:
         )
     for row in alphas_using.itertuples(index=False):
         ticker = str(row.ticker).strip()
-        print(f"Processing ticker: {ticker}, alphas: {row.alphas}")
         alpha_names = re.findall(r"alpha_\d+", str(row.alphas))
 
         for alpha_name in alpha_names:
             formula = formulas.get(alpha_name)
 
             prompt = (
-                f"Explain the financial hypothesis behind {alpha_name}, selected for "
-                f"ticker {ticker}. Be concise and explain the expected signal direction "
-                "and the role of each component. Use the source code to resolve "
-                "intermediate variables; distinguish hypotheses from established results.\n\n"
+                f"Explain the financial hypothesis behind {alpha_name}, selected for ticker {ticker}. Be concise and explain the expected signal direction and the role of each component. Use the source code to resolve intermediate variables; distinguish hypotheses from established results.\n\n"
                 f"Formula:\n{formula}\n\n"
                 f"Source code:\n{source}\n\n"
                 f"Research notes:\n{cot}"
