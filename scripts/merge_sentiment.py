@@ -7,8 +7,7 @@ import pandas as pd
 
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
-SENTIMENT_DATA_DIR = ROOT / "stock_data/processed/sentiment_gen_merge_v1"
-OUTPUT_PATH = ROOT / "stock_data/processed/sentiment_gen_merge_v1"
+SENTIMENT_DATA_DIR = ROOT / "stock_data/processed/sentiment"
 TICKER_DICT = {
     "ACB": "Asia Commercial Bank",
     "BID": "Bank for Investment and Development of Vietnam",
@@ -31,7 +30,7 @@ TICKER_DICT = {
     "STB": "Sacombank",
     "PGB": "Prosperity and Growth Bank",
     "VIB": "Vietnam International Bank",
-    #"NCB": "National Citizen Bank",
+    "NCB": "National Citizen Bank",
     "KLB": "Kien Long Bank",
     "OCB":"Orient Commercial Bank",
     "MSB": "Vietnam Maritime Bank",
@@ -39,45 +38,7 @@ TICKER_DICT = {
 }
 
 
-# def calculate_polarity_score(data):
-#     required_columns = {
-#         "time",
-#         "title_sent_pos",
-#         "title_sent_neg",
-#         "content_sent_pos",
-#         "content_sent_neg",
-#     }
-#     data = data.copy()
-#     data["time"] = pd.to_datetime(data["time"])
-#     title_polarity = data["title_sent_pos"] - data["title_sent_neg"]
-#     content_polarity = data["content_sent_pos"] - data["content_sent_neg"]
-#     data["polarity_score"] = 0.1 * title_polarity + 0.9 * content_polarity
-#     sentiment_columns = [
-#         # "title_sent_pos",
-#         # "title_sent_neg",
-#         # "content_sent_pos",
-#         # "content_sent_neg",
-#         "polarity_score",
-#     ]
-#     return (
-#         data.groupby("time", as_index=False)[sentiment_columns]
-#         .mean()
-#         .sort_values("time")
-#     )
-
-
-# def prepare_sentiment_data(ticker, data):
-#     daily_polarity = calculate_polarity_score(data)
-#     return daily_polarity.rename(
-#         columns={
-#             column: f"{column}_{ticker}"
-#             for column in daily_polarity.columns
-#             if column != "time"
-#         }
-#     )
-
-
-def fill_sent(data, decay_days=1.0):
+def fill_sent(data, decay_days=5.0):
     frame = data.to_frame() if isinstance(data, pd.Series) else data.copy()
     result = frame.copy()
     for column in frame.columns:
@@ -113,9 +74,8 @@ def merge_sentiment(ticker_dict, decay_days=1.0):
 def main():
     sentiment = merge_sentiment(TICKER_DICT, decay_days=1.0)
     sentiment = sentiment.fillna(0)
-    print(sentiment)
-    OUTPUT_PATH.mkdir(parents=True, exist_ok=True)
-    output_path = OUTPUT_PATH / "polarity_score.csv"
+    SENTIMENT_DATA_DIR.mkdir(parents=True, exist_ok=True)
+    output_path = SENTIMENT_DATA_DIR / "polarity_score.csv"
     sentiment.to_csv(output_path, index=True)
     
 
