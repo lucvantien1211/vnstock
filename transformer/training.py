@@ -21,11 +21,13 @@ def TransformerTrain(
     batch_size=64,
     lr=5e-5,
     epochs=100,
-    target_column="return_T1_to_T2",
+    target_column="label",
     device=None,
     return_loss_history=True,
 ):
-    train_set, val_set, test_set, x_scaler, y_scaler = build_datasets(
+    if epochs < 1:
+        raise ValueError("epochs must be at least 1")
+    train_set, val_set, test_set = build_datasets(
         train_data, val_data, test_data, feature_columns, s_len, target_column
     )
 
@@ -34,7 +36,7 @@ def TransformerTrain(
     test_loader = DataLoader(test_set, batch_size=batch_size, shuffle=False)
 
     device = torch.device(device or ("cuda" if torch.cuda.is_available() else "cpu"))
-    
+
     model = TransformerModel(
         num_features=len(feature_columns),
         seq_len=s_len,
@@ -62,9 +64,7 @@ def TransformerTrain(
         mean_loss = total_loss / len(loader.dataset)
         if not collect:
             return mean_loss
-        pred = y_scaler.inverse_transform(np.concatenate(predictions))
-        truth = y_scaler.inverse_transform(np.concatenate(actual))
-        return mean_loss, pred, truth
+        return mean_loss, np.concatenate(predictions, axis=0), np.concatenate(actual, axis=0)
 
     best_loss = float("inf")
     best_state = None
@@ -93,7 +93,7 @@ def TransformerTrain(
 
     model.load_state_dict(best_state)
     _, predictions, actual = evaluate(test_loader, collect=True)
-    result = model, predictions, actual, best_loss, x_scaler, y_scaler
+    result = model, predictions, actual, best_loss
     if return_loss_history:
         loss_history = {
             "train_loss": train_losses,
