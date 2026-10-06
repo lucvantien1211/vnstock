@@ -24,13 +24,12 @@ from sklearn.metrics import (
 # from sktime.performance_metrics.forecasting import mean_absolute_percentage_error
 from sklearn.preprocessing import QuantileTransformer, StandardScaler, MinMaxScaler
 from sklearn.compose import ColumnTransformer
-from statsmodels.tsa.stattools import adfuller
 
 
 PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), os.pardir))
 sys.path.insert(0, PROJECT_ROOT)
 
-from modules.apply_alphas_v1 import apply_alphas_company
+from modules.apply_alphas import apply_alphas_company
 from modules.utils import load_yaml
 from modules.filter_relevant_features import calc_iv_return_rel_features
 
@@ -39,7 +38,7 @@ SENTIMENT_DATA_DIR = Path(PROJECT_ROOT) / "stock_data" / "processed" / "sentimen
 DEFAULT_OUTPUT_DIR = Path(PROJECT_ROOT) / "experiment" / "LLM_generated_alphas" / "results"
 DEFAULT_OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 ALPHA_USE = Path(PROJECT_ROOT) / "experiment" / "LLM_generated_alphas" / "results" / "alphas_importance.csv"
-from generate_alphas import fundamental_cols, classify_feature
+from generate_alphas import classify_feature
 TICKER = [
     "ACB", "BID", "CTG", "HDB", "MBB", "SSB", "VCB", "TCB",
     "EIB", "SHB", "ABB", "SGB", "LPB", "BAB", "VPB", "NAB", "NCB",
