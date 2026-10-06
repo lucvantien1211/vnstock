@@ -185,14 +185,14 @@ def generate_alphas_company():
     - Across the complete set of alphas, use all sentiment columns listed in {polarity_score_json}, including individual-bank sentiment signals and causal cross-bank sentiment constructions such as sector mean, dispersion, breadth, relative sentiment, peer sentiment, and sentiment momentum. Do not place a polarity feature in a denominator because it can be zero. Do not infer the current ticker from future data.
     - First, generate a set of distinct and testable market hypotheses using only the information represented by the provided features and sentiment columns.
     - For each hypothesis: define the economic or behavioral mechanism, identify the specific available features that represent that mechanism, and translate the hypothesis into one or more causal alpha formulas.
-    - Generate exactly 500 alphas in total. Every alpha must be directly traceable to a stated hypothesis and use only columns explicitly provided in {features_json} and {polarity_score_json}.
+    - Generate exactly 100 alphas in total. Every alpha must be directly traceable to a stated hypothesis and use only columns explicitly provided in {features_json} and {polarity_score_json}.
     - Each alpha must combine information from multiple provided feature groups to construct a new, economically or statistically meaningful signal that is not directly represented by any individual input feature. The alpha should capture interactions, relative relationships, regime changes, trend–momentum dynamics, or cross-source effects among the available features, such as stock trends, momentum, technical indicators, price and volume statistics, market conditions, macroeconomic movements, fundamental changes, sentiment signals, and calendar effects. Use only information available on or before day t. Do not invent features or use negative shifts, centered windows, backward filling, full-sample ranks or normalization, target information, or any future data.
     - Prefer economically distinct hypotheses and interactions rather than generating minor variations of the same hypothesis.
     Output Format:
     Please provide a detailed chain-of-thought reasoning process. Assume the dataframe is named df. Write all formulas in a SINGLE Python code block using:
     df['alpha_1'] = ...
     through
-    df['alpha_500'] = ...
+    df['alpha_100'] = ...
     After the code block, briefly map each alpha to its corresponding hypothesis and explain the intuition behind the formula.
     Example Alpha: df['alpha_1'] = df['close_pct_2D'] * (1 + df['polarity_score_ABB'].fillna(0)) * (1 + (df['polarity_score_BID'].fillna(0) + df['polarity_score_CTG'].fillna(0)) / 2)
     (Explanation: This alpha combines two-day price momentum with ABB-specific news polarity and a small peer-sentiment confirmation signal. Missing news is treated as neutral, so the corresponding multiplier remains 1.)
