@@ -32,6 +32,7 @@ sys.path.insert(0, PROJECT_ROOT)
 from modules.apply_alphas import apply_alphas_company
 from modules.utils import load_yaml
 from modules.filter_relevant_features import calc_iv_return_rel_features
+# from scripts.shap_analysis import feature_group, GROUP_DEFINITIONS
 
 
 SENTIMENT_DATA_DIR = Path(PROJECT_ROOT) / "stock_data" / "processed" / "sentiment"
@@ -40,8 +41,8 @@ DEFAULT_OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 ALPHA_USE = Path(PROJECT_ROOT) / "experiment" / "LLM_generated_alphas" / "results" / "alphas_importance.csv"
 from generate_alphas import classify_feature
 TICKER = [
-    "ACB", "BID", "CTG", "HDB", "MBB", "SSB", "VCB", "TCB",
-    "EIB", "SHB", "ABB", "SGB", "LPB", "BAB", "VPB", "NAB", "NCB",
+    "ACB", "BID", "CTG", "HDB", "MBB", "SSB", "VCB", "TCB", "VAB",
+    "EIB", "SHB", "ABB", "SGB", "LPB", "BAB", "VPB", "NAB", "NVB",
     "TPB", "BVB", "STB", "PGB", "VIB", "KLB", "OCB", "MSB", "VBB",
 ]
 
@@ -701,8 +702,8 @@ if __name__ == "__main__":
         "ABB", "TCB", "EIB", "SGB", "SHB", "VCB",
         "ACB", "BID", "CTG", "HDB", "MBB", "SSB",
         "LPB", "BAB", "VPB", "NAB", "TPB", "BVB",
-        "STB", "PGB", "NCB", "VIB", "KLB","OCB", 
-        "MSB", "VBB",
+        "STB", "PGB", "VIB", "KLB", "OCB", "VAB",
+        "MSB", "VBB", "NVB"
     ]
 
     run_experiment_for_tickers(

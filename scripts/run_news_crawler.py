@@ -15,8 +15,8 @@ from modules.news_crawler import *
 VN30_BANK_TICKERS = [
     "ACB", "BID", "CTG", "HDB", "MBB", "SSB", "SHB",
     "STB", "TCB", "VCB", "VPB", "LPB", "TPB", "VIB"
-    "EIB", "OCB", "MSB", "ABB", "NCB", "BAB", "KLB",
-    "BVB", "VBB", "NAB", "PGB", "SGB"
+    "EIB", "OCB", "MSB", "ABB", "BAB", "KLB",
+    "BVB", "VBB", "NAB", "PGB", "SGB", "NVB", "VAB"
 ]
 
 if __name__ == "__main__":

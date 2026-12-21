@@ -7,9 +7,9 @@ def apply_alphas(df):
                 'polarity_score_STB','polarity_score_LPB','polarity_score_HDB','polarity_score_TCB',
                 'polarity_score_VPB','polarity_score_BID','polarity_score_TPB','polarity_score_OCB',
                 'polarity_score_SSB','polarity_score_EIB','polarity_score_MSB','polarity_score_VIB',
-                'polarity_score_SHB','polarity_score_ABB','polarity_score_KLB', 'polarity_score_NCB',
+                'polarity_score_SHB','polarity_score_ABB','polarity_score_KLB', 'polarity_score_NVB',
                 'polarity_score_VBB','polarity_score_PGB','polarity_score_NAB','polarity_score_BAB',
-                'polarity_score_SGB','polarity_score_BVB']
+                'polarity_score_SGB','polarity_score_BVB', 'polarity_score_VAB']
 
     # Compute sector-level sentiment aggregates (contemporaneous, no future info)
     sector_mean = df[sent_cols].mean(axis=1).fillna(0)
@@ -277,11 +277,12 @@ TICKER_DICT = {
     "STB": "Sacombank",
     "PGB": "Prosperity and Growth Bank",
     "VIB": "Vietnam International Bank",
-    "NCB": "National Citizen Bank",
+    "NVB": "National Citizen Bank",
     "KLB": "Kien Long Bank",
     "OCB":"Orient Commercial Bank",
     "MSB": "Vietnam Maritime Bank",
-    "VBB": "VietBank"
+    "VBB": "VietBank",
+    "VAB": "Vietnam Asia Bank",
 }
 
 def apply_alphas_company(df, ticker):
