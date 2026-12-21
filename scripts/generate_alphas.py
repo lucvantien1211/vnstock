@@ -172,7 +172,7 @@ def generate_alphas_company():
     prompt = f"""
     Data Environment: Pandas DataFrame
     Prediction Universe:
-    25 Vietnamese bank stocks.
+    27 Vietnamese bank stocks.
     At runtime, the dataframe df contains exactly one target ticker, is sorted in ascending order by time, and includes the regular unsuffixed features of that ticker together with the cross-bank sentiment columns described below. Each alpha formula must be universally applicable across all tickers and will be computed independently on each ticker’s dataframe.
     Feature schema: A single pandas.DataFrame {features_json} with features organized by economic and statistical meaning:
         - raw_stock: Current OHLCV and average price information.
