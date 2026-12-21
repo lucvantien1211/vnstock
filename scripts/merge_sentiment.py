@@ -30,11 +30,12 @@ TICKER_DICT = {
     "STB": "Sacombank",
     "PGB": "Prosperity and Growth Bank",
     "VIB": "Vietnam International Bank",
-    "NCB": "National Citizen Bank",
+    "NVB": "National Citizen Bank",
     "KLB": "Kien Long Bank",
     "OCB":"Orient Commercial Bank",
     "MSB": "Vietnam Maritime Bank",
-    "VBB": "VietBank"
+    "VBB": "VietBank",
+    "VAB": "Vietnam Asia Bank"
 }
 
 
