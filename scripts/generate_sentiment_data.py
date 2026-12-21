@@ -1,5 +1,6 @@
 import os
 import sys
+import time
 import pandas as pd
 import numpy as np
 from tqdm.auto import tqdm
@@ -10,6 +11,7 @@ from dotenv import load_dotenv
 
 project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), os.pardir))
 sys.path.insert(0, project_root)
+from modules.llm_retry import invoke_with_retry
 from modules.utils import estimate_next_day
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
@@ -22,10 +24,33 @@ OUTPUT_DIR = DATA_DIR / "processed" / "sentiment"
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 DEVICE = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
 TICKER_LIST = [
-    "ACB", "BID", "CTG", "HDB", "MBB", "SSB", "SHB",
-    "STB", "TCB", "VCB", "VPB", "LPB", "TPB", "VIB",
-    "EIB", "OCB", "MSB", "ABB", "BAB", "KLB", "BVB",
-    "VBB", "NAB", "PGB", "SGB"
+    "ACB", 
+    "BID", 
+    "CTG", 
+    "HDB", 
+    "MBB", 
+    "SSB", 
+    "SHB",
+    "STB", 
+    "TCB", 
+    "VCB", 
+    "VPB", 
+    "LPB", 
+    "TPB", 
+    "VIB",
+    "EIB", 
+    "OCB", 
+    "MSB", 
+    "ABB", 
+    "BAB", 
+    "KLB", 
+    "BVB",
+    "VBB", 
+    "NAB", 
+    "PGB", 
+    "SGB", 
+    "NVB", 
+    "VAB"
 ]
 short_names = {
     "ACB": "ACB",
@@ -46,7 +71,7 @@ short_names = {
     "OCB": "OCB",
     "MSB": "MSB",
     "ABB": "ABBANK",
-    "NCB": "NCB",
+    "NVB": "NVB",
     "BAB": "Bac A Bank",
     "KLB": "KienlongBank",
     "BVB": "BVBank",
@@ -54,6 +79,7 @@ short_names = {
     "NAB": "Nam A Bank",
     "PGB": "PGBank",
     "SGB": "Saigonbank",
+    "VAB": "VAB"
 }
 full_names = {
     "ACB": "Ngân hàng TMCP Á Châu",
@@ -74,7 +100,7 @@ full_names = {
     "OCB": "Ngân hàng TMCP Phương Đông",
     "MSB": "Ngân hàng TMCP Hàng Hải Việt Nam",
     "ABB": "Ngân hàng TMCP An Bình",
-    "NCB": "Ngân hàng TMCP Quốc Dân",
+    "NVB": "Ngân hàng TMCP Quốc Dân",
     "BAB": "Ngân hàng TMCP Bắc Á",
     "KLB": "Ngân hàng TMCP Kiên Long",
     "BVB": "Ngân hàng TMCP Bản Việt",
@@ -82,6 +108,7 @@ full_names = {
     "NAB": "Ngân hàng TMCP Nam Á",
     "PGB": "Ngân hàng TMCP Thịnh vượng và Phát triển",
     "SGB": "Ngân hàng TMCP Sài Gòn Công Thương",
+    "VAB": "Ngân hàng TMCP Việt Á"
 }
 
 def fix_date(target_date_series, date):
